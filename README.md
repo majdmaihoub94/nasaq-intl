@@ -55,10 +55,10 @@ SQL files in `supabase/migrations` run in order, once each, inside a transaction
 1. Create a project. Choose the region with your data residency needs in mind (see [docs/COMPLIANCE.md](docs/COMPLIANCE.md)).
 2. **Authentication > Sign In / Providers:** turn off "Allow new users to sign up". People join by invitation.
 3. **Authentication > URL Configuration:** set the Site URL to your `APP_URL`, and add `APP_URL/auth/confirm` to the redirect URLs.
-4. **Authentication > Emails:** change the link in two templates. The app does not work with the default links.
+4. **SMTP:** add your own mail server under **Authentication > Emails > SMTP Settings**. The free plan locks the templates below until you do. Without it you can still set up the first admin with `--link` (see Deploy), but team invitations and password reset emails do not work.
+5. **Authentication > Emails > Templates:** change the link in two templates. The app does not work with the default links.
    - Invite user: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
    - Reset password: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
-5. **SMTP:** add your own mail server. Supabase's built-in one is heavily limited and is not meant for production.
 6. **Database:** copy the **session pooler** connection string (port 5432) and download the SSL certificate.
 7. **API keys:** copy the publishable key and a secret key.
 
@@ -95,8 +95,9 @@ The app's tables are closed to Supabase's Data API: both browser roles have no p
    The web service needs the Tavily key only to know that search is configured.
 4. Create the organisation and invite the first admin. Run this once.
    ```bash
-   railway run --service web npm run admin:bootstrap -- --org "Nasaq Solutions" --email you@example.com
+   railway run --service web npm run admin:bootstrap -- --org "Nasaq Solutions" --email you@example.com --link
    ```
+   It prints a private one-time link for setting the password. Without `--link` it sends an email instead. If the link expires, run it again for a new one.
 5. Check that Redis reports `noeviction` for `CONFIG GET maxmemory-policy`. BullMQ can lose deliveries otherwise.
 6. In the app, open **Settings > Providers and budgets** and match the limits to your Tavily plan before the first run.
 

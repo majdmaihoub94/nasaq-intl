@@ -88,6 +88,20 @@ export async function startAuthStub(options: { port: number; users: StubUser[]; 
         send(u, "invite");
         return [200, view(u)];
       }
+      case "POST /auth/v1/admin/generate_link": {
+        if (bearer !== SECRET_KEY) return fail(401, "not_admin");
+        const type = body.type as StubMail["type"];
+        const existing = byEmail(body.email);
+        if (type === "invite" && existing?.password) return fail(422, "email_exists");
+        if (type === "recovery" && !existing) return fail(404, "user_not_found");
+        const u = existing ?? { id: randomUUID(), email: String(body.email).toLowerCase(), password: null };
+        users.set(u.id, u);
+        await options.onUser?.(u);
+        save();
+        const hashed_token = randomBytes(24).toString("hex");
+        tokens.set(hashed_token, { userId: u.id, type });
+        return [200, { ...view(u), action_link: "", email_otp: "", hashed_token, redirect_to: "", verification_type: type }];
+      }
       case "GET /auth/v1/admin/users": return bearer === SECRET_KEY ? [200, { users: [...users.values()].map(view), aud: "authenticated" }] : fail(401, "not_admin");
       case "GET /test/mail": return [200, mail];
       default: return fail(404, "not_found");
