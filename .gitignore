@@ -46,3 +46,10 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# project
+/dist
+/.local
+/test-results
+/playwright-report
+.env*.test

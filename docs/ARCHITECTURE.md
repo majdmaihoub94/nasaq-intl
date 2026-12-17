@@ -1,0 +1,94 @@
+# Architecture
+
+Nasaq Sales Intelligence is one codebase that deploys as two processes: a Next.js web app and a background worker. They share PostgreSQL (Supabase) and Redis.
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS| W[Web: Next.js]
+  W -->|sign-in, token checks| A[Supabase Auth]
+  W -->|role nasaq_app, RLS applies| P[(Supabase PostgreSQL)]
+  W -->|dispatch job id| R[(Redis / BullMQ)]
+  R --> K[Worker: Node.js]
+  K -->|owner connection, org filter in code| P
+  K -->|HTTPS, metered| T[Tavily]
+```
+
+## Layers
+
+| Layer | Location | May import | Responsibility |
+|---|---|---|---|
+| User interface | `src/app`, `src/components` | services, domain | Rendering, forms, server actions |
+| Application services | `src/server/services` | repositories, domain, queue | Authorisation, transactions, audit, use cases |
+| Repositories | `src/server/repositories` | db, domain | SQL only. Always takes a transaction |
+| Providers | `src/server/providers` | domain | One adapter per external API behind a common interface |
+| Queue | `src/server/queue` | db | Durable jobs, dispatch, rate limiting |
+| Worker | `src/worker` | services, repositories, providers | Job handlers and scheduling |
+| Domain | `src/domain` | nothing outside domain | Pure rules: normalisation, deduplication, query planning, relevance, cost |
+
+AI intelligence, lead qualification, sales workflow and analytics arrive in later phases as further modules in `domain` and `services`. They do not need new processes.
+
+## Decisions
+
+### 1. The browser never talks to the database
+Supabase exposes tables in `public` through its Data API. We revoke every privilege from `anon` and `authenticated`, so the publishable key reaches Auth and nothing else. The server connects over PostgreSQL and, for each request, opens a transaction that runs `SET LOCAL ROLE nasaq_app` and sets `app.user_id` and `app.org_id`. Row Level Security policies are written for `nasaq_app`.
+
+Consequences: RLS is enforced on every user request, multi-step operations are real transactions, and there is no second access path that skips the service layer. The cost is that Supabase client-side queries and Realtime are unavailable, so live progress uses polling.
+
+### 2. Authorisation is checked twice
+Services check a permission matrix (`src/server/auth/permissions.ts`) and return a clear refusal. RLS enforces the same boundary in the database, so a missed check in code cannot leak or change another organisation's rows. Composite foreign keys `(organisation_id, id)` stop a row from referencing a parent in another organisation.
+
+### 3. PostgreSQL owns job state, Redis only delivers
+A job is inserted into `background_jobs` in the same transaction as the work that needs it. After commit its id is pushed to BullMQ. If Redis is down the row stays `queued`, and the worker's sweeper dispatches it later. Redis can be wiped without losing work.
+
+### 4. Discovery runs are resumable
+A run is expanded into `discovery_run_queries` rows before any money is spent. The results, the settled credits and the query's completion commit together. A retry continues with the queries that are still pending. If the process dies between the provider responding and that commit, the query runs again and costs again; the first reservation stays counted, so budgets over-count rather than under-count.
+
+### 5. Budgets are reserved before each call
+`reserveUsage` locks the provider's configuration row, adds up usage for the day, the month and the campaign's day, and inserts a reservation or refuses. Concurrent workers cannot overspend together. Days and months follow Asia/Dubai time.
+
+### 6. Only certain matches merge automatically
+The same canonical domain or the same licensed provider identifier is the same company. So is an incoming record with the same name and phone and no website of its own. Any other phone or name match creates a pending duplicate for a person to resolve. See `src/domain/companies/dedupe.ts`.
+
+### 7. Imports and campaigns share one pipeline
+URL imports, CSV imports and provider searches all produce `discovery_results` and go through the same ingestion service. Deduplication, provenance and partial failure behave the same for all of them.
+
+### 8. Names are claims, not facts
+A name taken from a search result's page title is stored as unverified evidence with its source URL and date. When no name can be established the company shows its domain and is marked "name not established".
+
+### 9. No company websites are fetched in Phase 1
+Website research, with its SSRF and robots.txt handling, belongs to Phase 2. Phase 1 stores and links URLs without requesting them.
+
+## Request and job flow for a campaign
+
+```mermaid
+sequenceDiagram
+  participant U as Salesperson
+  participant W as Web
+  participant D as PostgreSQL
+  participant Q as Redis
+  participant K as Worker
+  participant T as Tavily
+  U->>W: Run campaign
+  W->>D: Insert run, queries, job (one transaction)
+  W->>Q: Push job id
+  K->>Q: Take job
+  loop each pending query
+    K->>D: Reserve credits or stop
+    K->>T: Search
+    K->>D: Results, settled credits, query done
+  end
+  K->>D: Ingest results, deduplicate, finish run
+  U->>W: Page polls progress
+```
+
+## Failure handling
+
+| Failure | Behaviour |
+|---|---|
+| 401/403 from a provider | No retry. Job goes to dead letter and the provider is suspended until an admin re-enables it |
+| 400/422 | That query fails, no retry, the run continues and ends as partial |
+| 429 | Wait for `Retry-After`, then retry with backoff |
+| 432/433 (plan limit) | No retry. Provider suspended. The run keeps what it found and ends as partial, or failed if it found nothing |
+| 5xx, 434, network, timeout | Exponential backoff with jitter, up to 4 attempts, then dead letter |
+| Budget reached | Run stops as partial. Provider resumes when the day or month rolls over |
+| User cancels | Current request is aborted, completed queries are kept |

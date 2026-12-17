@@ -1,0 +1,159 @@
+import { sql } from "kysely";
+import { z } from "zod";
+import { authorise, can, type Actor } from "@/server/auth/permissions";
+import { findOrInviteUser, invitationProblem } from "@/server/auth/admin";
+import { withSystem, withUser } from "@/server/db/client";
+import { AppError, notFound } from "@/server/errors";
+import { listProviders } from "@/server/providers/discovery/registry";
+import { workerState } from "@/server/queue/redis";
+import { audit } from "@/server/repositories/audit";
+import { providerSpend } from "@/server/repositories/usage";
+
+export async function listMembers(actor: Actor, activeOnly = false) {
+  return withUser(actor, (tx) => tx.selectFrom("organisation_members as m").innerJoin("profiles as p", "p.id", "m.user_id")
+    .select(["m.id", "m.user_id", "m.role", "m.status", "m.joined_at", "m.created_at", "p.email", "p.full_name"])
+    .select((eb) => eb.selectFrom("companies as c").select((e) => e.fn.countAll<number>().as("n")).whereRef("c.owner_id", "=", "m.user_id").where("c.organisation_id", "=", actor.organisationId).where("c.merged_into_id", "is", null).as("companies"))
+    .where("m.organisation_id", "=", actor.organisationId).$if(activeOnly, (q) => q.where("m.status", "=", "active"))
+    .orderBy("m.created_at").execute());
+}
+
+export const inviteInput = z.object({ email: z.email("Enter a valid email address").max(254).transform((v) => v.toLowerCase()), role: z.enum(["admin", "manager", "salesperson"]) });
+
+export async function inviteMember(actor: Actor, input: z.infer<typeof inviteInput>) {
+  authorise(actor, "members.manage");
+  const problem = invitationProblem();
+  if (problem) throw new AppError("unavailable", problem);
+  const existing = await withUser(actor, (tx) => tx.selectFrom("organisation_members as m").innerJoin("profiles as p", "p.id", "m.user_id").select("m.status")
+    .where("m.organisation_id", "=", actor.organisationId).where(sql`lower(p.email)`, "=", input.email).executeTakeFirst());
+  if (existing && existing.status !== "invited") {
+    throw new AppError("conflict", existing.status === "active" ? "This person is already a member." : "This person was deactivated. Reactivate them instead.");
+  }
+  const { userId, confirmed } = await findOrInviteUser(input.email);
+  await withSystem(async (tx) => {
+    await tx.insertInto("profiles").values({ id: userId, email: input.email }).onConflict((c) => c.column("id").doUpdateSet({ email: input.email })).execute();
+    // Someone who already has a password can start immediately.
+    const status = confirmed ? ("active" as const) : ("invited" as const);
+    await tx.insertInto("organisation_members").values({ organisation_id: actor.organisationId, user_id: userId, role: input.role, status, invited_by: actor.userId, joined_at: confirmed ? new Date() : null })
+      .onConflict((c) => c.columns(["organisation_id", "user_id"]).doUpdateSet({ role: input.role })).execute();
+    await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "member.invite", entityType: "profile", entityId: userId, details: { role: input.role } });
+  });
+}
+
+export const memberChange = z.object({ role: z.enum(["admin", "manager", "salesperson"]).optional(), status: z.enum(["active", "deactivated"]).optional() });
+
+export async function changeMember(actor: Actor, memberId: string, change: z.infer<typeof memberChange>) {
+  authorise(actor, "members.manage");
+  try {
+    await withUser(actor, async (tx) => {
+      const member = await tx.selectFrom("organisation_members").selectAll().where("organisation_id", "=", actor.organisationId).where("id", "=", memberId).executeTakeFirst();
+      if (!member) throw notFound("The member");
+      // An invited person becomes active by accepting. Reactivating someone who never joined returns them to invited.
+      const status = change.status === "active" && !member.joined_at ? "invited" : (change.status ?? member.status);
+      await tx.updateTable("organisation_members").set({ role: change.role ?? member.role, status }).where("organisation_id", "=", actor.organisationId).where("id", "=", memberId).execute();
+      if (status === "deactivated") {
+        // Their work returns to the shared pool instead of staying locked.
+        await tx.updateTable("companies").set({ owner_id: null }).where("organisation_id", "=", actor.organisationId).where("owner_id", "=", member.user_id).execute();
+        await tx.updateTable("discovery_campaigns").set({ assigned_to: null }).where("organisation_id", "=", actor.organisationId).where("assigned_to", "=", member.user_id).execute();
+      }
+      await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "member.change", entityType: "profile", entityId: member.user_id, details: { from: { role: member.role, status: member.status }, to: { role: change.role ?? member.role, status } } });
+    });
+  } catch (error) {
+    if ((error as Error).message?.includes("LAST_ADMIN")) throw new AppError("conflict", "The organisation needs at least one active admin. Make someone else an admin first.");
+    throw error;
+  }
+}
+
+export async function listProviderStatus(actor: Actor) {
+  return withUser(actor, async (tx) => {
+    const out = [];
+    for (const provider of listProviders()) {
+      const config = await tx.selectFrom("provider_configurations").selectAll().where("organisation_id", "=", actor.organisationId).where("provider", "=", provider.id).executeTakeFirst();
+      const spend = await providerSpend(tx, actor.organisationId, provider.id);
+      out.push({ id: provider.id, configurationProblem: provider.configurationProblem(), config: config ?? null, spend });
+    }
+    return out;
+  });
+}
+
+export async function listUsage(actor: Actor) {
+  return withUser(actor, (tx) => tx.selectFrom("provider_usage as u").leftJoin("discovery_campaigns as c", "c.id", "u.campaign_id")
+    .select(["u.id", "u.provider", "u.operation", "u.status", "u.estimated_credits", "u.actual_credits", "u.counted_credits", "u.unit_cost_usd", "u.http_status", "u.error_code", "u.duration_ms", "u.created_at", "u.run_id", "c.name as campaign_name"])
+    .where("u.organisation_id", "=", actor.organisationId).orderBy("u.created_at", "desc").limit(50).execute());
+}
+
+export const providerInput = z.object({
+  enabled: z.boolean(),
+  dailyCreditBudget: z.coerce.number().int().min(0).max(1_000_000),
+  monthlyCreditBudget: z.coerce.number().int().min(0).max(10_000_000),
+  unitCostUsd: z.coerce.number().min(0).max(100),
+  requestsPerMinute: z.coerce.number().int().min(1).max(5000),
+}).refine((v) => v.dailyCreditBudget <= v.monthlyCreditBudget, { path: ["dailyCreditBudget"], message: "The daily budget cannot be larger than the monthly budget" });
+
+export async function saveProvider(actor: Actor, provider: "tavily", input: z.infer<typeof providerInput>) {
+  authorise(actor, "providers.manage");
+  await withUser(actor, async (tx) => {
+    const values = {
+      enabled: input.enabled, daily_credit_budget: input.dailyCreditBudget, monthly_credit_budget: input.monthlyCreditBudget,
+      unit_cost_usd: input.unitCostUsd, requests_per_minute: input.requestsPerMinute, updated_by: actor.userId,
+    };
+    await tx.insertInto("provider_configurations").values({ ...values, organisation_id: actor.organisationId, provider })
+      .onConflict((c) => c.columns(["organisation_id", "provider"]).doUpdateSet(values)).execute();
+    await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "provider.update", entityType: "provider_configuration", details: { provider, ...input } });
+  });
+}
+
+export async function resumeProvider(actor: Actor, provider: "tavily") {
+  authorise(actor, "providers.manage");
+  await withUser(actor, async (tx) => {
+    await tx.updateTable("provider_configurations").set({ suspended_at: null, suspended_reason: null, updated_by: actor.userId })
+      .where("organisation_id", "=", actor.organisationId).where("provider", "=", provider).execute();
+    await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "provider.resume", entityType: "provider_configuration", details: { provider } });
+  });
+}
+
+export async function systemStatus(actor: Actor) {
+  const worker = await workerState();
+  const jobs = await withUser(actor, (tx) => tx.selectFrom("background_jobs as j").leftJoin("profiles as p", "p.id", "j.created_by")
+    .leftJoin("discovery_runs as r", "r.id", "j.run_id").leftJoin("discovery_campaigns as c", "c.id", "r.campaign_id")
+    .selectAll("j").select(["p.full_name as creator_name", "p.email as creator_email", "c.name as campaign_name"])
+    .where("j.organisation_id", "=", actor.organisationId).orderBy("j.created_at", "desc").limit(50).execute());
+  return { worker, jobs };
+}
+
+export async function listAudit(actor: Actor, page: number) {
+  authorise(actor, "audit.read");
+  return withUser(actor, (tx) => tx.selectFrom("audit_logs as a").leftJoin("profiles as p", "p.id", "a.actor_id")
+    .selectAll("a").select(["p.full_name as actor_name", "p.email as actor_email"])
+    .where("a.organisation_id", "=", actor.organisationId).orderBy("a.created_at", "desc").limit(51).offset((page - 1) * 50).execute());
+}
+
+/** Everything on the Today page. Each list is something a person can act on now. */
+export async function getToday(actor: Actor) {
+  const org = actor.organisationId;
+  const worker = await workerState();
+  return withUser(actor, async (tx) => {
+    const companies = tx.selectFrom("companies as c").leftJoin("customer_segments as s", "s.id", "c.segment_id")
+      .select(["c.id", "c.name", "c.name_established", "c.canonical_domain", "c.created_at", "s.name as segment_name", "s.priority_weight"])
+      .where("c.organisation_id", "=", org).where("c.merged_into_id", "is", null).where("c.stage", "=", "discovered");
+    const ranked = <T extends typeof companies>(q: T) => q.orderBy(sql`s.priority_weight desc nulls last`).orderBy("c.created_at", "desc").limit(8).execute();
+    const mine = await ranked(companies.where("c.owner_id", "=", actor.userId) as typeof companies);
+    const unassigned = await ranked(companies.where("c.owner_id", "is", null) as typeof companies);
+    const count = async (owner: string | null) => (await tx.selectFrom("companies").select((eb) => eb.fn.countAll<number>().as("n")).where("organisation_id", "=", org)
+      .where("merged_into_id", "is", null).where("stage", "=", "discovered").where("owner_id", owner ? "=" : "is", owner).executeTakeFirstOrThrow()).n;
+    const review = await tx.selectFrom("discovery_results as d").innerJoin("discovery_runs as r", "r.id", "d.run_id").leftJoin("discovery_campaigns as c", "c.id", "r.campaign_id")
+      .select((eb) => ["r.id as run_id", "c.name as campaign_name", "r.created_at", eb.fn.countAll<number>().as("count")])
+      .where("d.organisation_id", "=", org).where("d.decision", "=", "needs_review").groupBy(["r.id", "c.name", "r.created_at"]).orderBy("r.created_at", "desc").limit(5).execute();
+    const { n: duplicates } = await tx.selectFrom("company_duplicate_candidates").select((eb) => eb.fn.countAll<number>().as("n"))
+      .where("organisation_id", "=", org).where("status", "=", "pending").executeTakeFirstOrThrow();
+    const failed = await tx.selectFrom("discovery_runs as r").leftJoin("discovery_campaigns as c", "c.id", "r.campaign_id")
+      .select(["r.id", "r.kind", "r.status", "r.error_message", "r.created_at", "c.name as campaign_name"])
+      .where("r.organisation_id", "=", org).where("r.status", "in", ["failed", "partial"]).where("r.created_at", ">", sql<Date>`now() - interval '7 days'`)
+      .$if(!can(actor, "jobs.manage_any"), (q) => q.where("r.requested_by", "=", actor.userId)).orderBy("r.created_at", "desc").limit(5).execute();
+    const providers = await tx.selectFrom("provider_configurations").select(["provider", "suspended_reason"]).where("organisation_id", "=", org).where("suspended_at", "is not", null).execute();
+    const { n: total } = await tx.selectFrom("companies").select((eb) => eb.fn.countAll<number>().as("n")).where("organisation_id", "=", org).executeTakeFirstOrThrow();
+    return {
+      worker, mine, unassigned, mineCount: await count(actor.userId), unassignedCount: await count(null), review, duplicates, failed, suspended: providers, isEmpty: total === 0,
+      configurationProblems: listProviders().flatMap((p) => p.configurationProblem() ?? []),
+    };
+  });
+}

@@ -1,0 +1,48 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { retryJobAction } from "@/app/actions/discovery";
+import { ActionButton } from "@/components/app/action-button";
+import { AutoRefresh } from "@/components/app/client-bits";
+import { Empty, Notice, PageHeader, Status, Table, TableWrap, Td, Th } from "@/components/app/page";
+import { JOB_STATUS_LABELS } from "@/domain/labels";
+import { formatDateTime, personName } from "@/lib/format";
+import { can } from "@/server/auth/permissions";
+import { requireActor } from "@/server/auth/session";
+import { isJobType, JOB_TYPES } from "@/server/queue/definitions";
+import { systemStatus } from "@/server/services/admin";
+
+export const metadata: Metadata = { title: "Jobs" };
+
+export default async function SystemPage() {
+  const actor = await requireActor();
+  const { worker, jobs } = await systemStatus(actor);
+  const latest = new Set<string>();
+  return (
+    <>
+      <AutoRefresh active={jobs.some((j) => ["queued", "running", "retrying"].includes(j.status))} every={5000} />
+      <PageHeader title="Jobs" description={worker === "online" ? "The background worker is running." : undefined} />
+      {worker === "offline" ? <Notice tone="bad" title="The background worker is not running">Jobs wait until it starts. Check the worker service.</Notice> : null}
+      {worker === "unknown" ? <Notice tone="bad" title="The job queue cannot be reached">Check REDIS_URL and the Redis service. Saved jobs start when it recovers.</Notice> : null}
+      {jobs.length ? (
+        <TableWrap label="Jobs"><Table>
+          <thead><tr><Th>Job</Th><Th>Status</Th><Th className="text-right">Progress</Th><Th className="text-right">Attempts</Th><Th>Started by</Th><Th>Created</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
+          <tbody>{jobs.map((j) => {
+            // Newest first, so only the latest job of a run can be retried.
+            const isLatest = !j.run_id || !latest.has(j.run_id);
+            if (j.run_id) latest.add(j.run_id);
+            const label = isJobType(j.type) ? JOB_TYPES[j.type].label : j.type;
+            return (
+              <tr key={j.id}>
+                <Td className="min-w-48">{j.run_id ? <Link href={`/discover/runs/${j.run_id}`} className="font-medium hover:underline">{label}</Link> : label}{j.campaign_name ? <span className="block text-muted-foreground"><bdi>{j.campaign_name}</bdi></span> : null}{j.error_message ? <span className="block max-w-96 text-destructive">{j.error_message}</span> : null}</Td>
+                <Td><Status value={j.status} label={JOB_STATUS_LABELS[j.status]} /></Td>
+                <Td className="text-right tabular-nums">{j.progress_done} / {j.progress_total}</Td><Td className="text-right tabular-nums">{j.attempts} / {j.max_attempts}</Td>
+                <Td><bdi>{j.creator_email ? personName(j.creator_name, j.creator_email) : "Schedule"}</bdi></Td><Td className="whitespace-nowrap">{formatDateTime(j.created_at)}</Td>
+                <Td>{j.status === "dead_letter" && isLatest && (can(actor, "jobs.manage_any") || j.created_by === actor.userId) ? <ActionButton size="sm" variant="outline" action={retryJobAction.bind(null, j.id)} success="Trying again">Try again</ActionButton> : null}</Td>
+              </tr>
+            );
+          })}</tbody>
+        </Table></TableWrap>
+      ) : <Empty title="No jobs yet">Campaign runs and imports appear here.</Empty>}
+    </>
+  );
+}
