@@ -37,6 +37,9 @@ async function requireReachable(tx: Tx, organisationId: string, companyId: strin
 
 const suppressedMessage = (error: { detail?: string }) => new AppError("forbidden", `This person must not be contacted${error.detail ? `: ${error.detail}` : ""}.`);
 
+/** Why Claude cannot draft, or null. */
+export const draftingProblem = () => claude.configurationProblem();
+
 export const draftInput = z.object({
   contactId: z.uuid().nullable(),
   channel: z.enum(CHANNELS),
@@ -210,4 +213,13 @@ export async function getSalesView(actor: Actor, companyId: string) {
     const search = await latestContactSearch(tx, org, companyId);
     return { contacts, drafts, history, tasks, search };
   });
+}
+
+/** One person's drafts that wait for them: to approve, or approved and not yet sent. */
+export async function listMyDrafts(actor: Actor, limit = 20) {
+  return withUser(actor, (tx) => tx.selectFrom("outreach_drafts as d").innerJoin("companies as co", "co.id", "d.company_id").leftJoin("contacts as c", "c.id", "d.contact_id")
+    .select(["d.id", "d.company_id", "d.channel", "d.status", "d.writing", "d.error_message", "d.created_at", "co.name as company_name", "co.name_established", "c.full_name", "c.job_title"])
+    .where("d.organisation_id", "=", actor.organisationId).where("d.created_by", "=", actor.userId).where("d.status", "in", ["draft", "approved"])
+    .where((eb) => eb.not(eb.exists(eb.selectFrom("outreach_history as h").select("h.id").whereRef("h.draft_id", "=", "d.id"))))
+    .orderBy("d.created_at", "desc").limit(limit).execute());
 }

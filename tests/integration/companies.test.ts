@@ -95,7 +95,7 @@ describe("merging", () => {
   });
   it("accounts for every table that points at a company", async () => {
     // Read-only until a later phase writes to them. Move a table to MERGED_TABLES when it starts being used.
-    const unused = ["contacts", "project_companies", "opportunities", "outreach_drafts", "outreach_history", "tasks", "meetings"];
+    const unused = ["project_companies", "opportunities", "meetings"];
     const { rows } = await withSystem((tx) => sql<{ t: string }>`select table_name as t from information_schema.columns where table_schema = 'public' and column_name = 'company_id'`.execute(tx));
     expect(rows.map((r) => r.t).sort()).toEqual([...MERGED_TABLES, ...unused].sort());
     const writable = await withSystem((tx) => sql<{ t: string }>`select t from unnest(${unused}::text[]) t where has_table_privilege('nasaq_app', 'public.' || t, 'insert')`.execute(tx));

@@ -7,16 +7,20 @@ import { ActionButton } from "@/components/app/action-button";
 import { CompanyName, Empty, External, Facts, Notice, PageHeader, Panel, Section, Status } from "@/components/app/page";
 import { EMIRATE_NAMES } from "@/domain/geography";
 import { ORIGIN_LABELS, STAGE_LABELS } from "@/domain/labels";
+import { callingAllowed } from "@/domain/outreach";
 import { formatDate, formatDateTime, personName } from "@/lib/format";
 import { can } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
 import { listMembers } from "@/server/services/admin";
 import { canEditCompany, getCompany } from "@/server/services/companies";
+import { contactProblems, emailCheckProblem } from "@/server/services/contacts";
+import { draftingProblem, getSalesView } from "@/server/services/outreach";
 import { EVIDENCE_KINDS } from "@/server/services/evidence";
 import { getResearch, researchProblems } from "@/server/services/research";
 import { listSegments } from "@/server/services/segments";
 import { AssignForm, EditCompany, StageForm } from "./company-forms";
 import { EvidenceSection, IntelligenceSection, ResearchSection, ScoreSection } from "./intelligence";
+import { ContactsSection, OutreachSection, TasksSection, WorkingNotice } from "./sales";
 
 export const metadata: Metadata = { title: "Company" };
 
@@ -28,8 +32,11 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
   if (!data) notFound();
   const { company, locations, sources, evidence, activities, duplicates, score, intelligence } = data;
   if (company.merged_into_id) redirect(`/companies/${company.merged_into_id}`);
-  const [segments, members, research] = await Promise.all([listSegments(actor), can(actor, "companies.assign") ? listMembers(actor, true) : [], getResearch(actor, id)]);
+  const [segments, members, research, sales] = await Promise.all([listSegments(actor), can(actor, "companies.assign") ? listMembers(actor, true) : [], getResearch(actor, id), getSalesView(actor, id)]);
   const editable = canEditCompany(actor, company);
+  const claims = editable && !company.owner_id;
+  const callingNow = callingAllowed(new Date());
+  const memberOptions = members.map((m) => ({ id: m.user_id, name: personName(m.full_name, m.email) }));
   const owner = company.owner_id ? personName(company.owner_name, company.owner_email) : null;
   const places = locations.map((l) => [l.address, l.district, l.city, l.emirate ? EMIRATE_NAMES[l.emirate].en : null].filter(Boolean).join(", "));
   const latest = (field: string) => evidence.find((e) => e.field === field);
@@ -57,12 +64,17 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
           })}. {can(actor, "duplicates.resolve") ? <Link href="/companies/duplicates" className="underline">Review duplicates</Link> : "A manager will decide."}
         </Notice>
       ) : null}
-      {company.stage === "disqualified" ? <Notice tone="neutral" title="Not suitable">{company.stage_reason}</Notice> : null}
+      {company.stage === "disqualified" || company.stage === "lost" ? <Notice tone="neutral" title={company.stage === "lost" ? "Lost" : "Not suitable"}>{company.stage_reason}</Notice> : null}
+      <WorkingNotice owner={owner} mine={company.owner_id === actor.userId} manager={can(actor, "companies.edit_any")} contacted={sales.history[0]?.performed_at ?? null} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid content-start gap-6">
           {intelligence ? <IntelligenceSection intelligence={intelligence} evidence={evidence} latestRunId={research?.run.id ?? null} /> : null}
-          {score ? <ScoreSection score={score} evidence={evidence} /> : null}
+          {score ? <ScoreSection score={score} evidence={evidence} people={new Map(sales.contacts.map((c) => [c.id, c.full_name ?? c.job_title ?? "a contact"]))}
+            replies={new Set(sales.history.map((h) => h.id))} /> : null}
+          <ContactsSection companyId={id} companyName={company.name} view={sales} editable={editable} claims={claims} searchProblems={contactProblems()} checkProblem={emailCheckProblem()}
+            titles={company.target_job_titles ?? []} hasDomain={Boolean(company.canonical_domain)} callingNow={callingNow} />
+          <OutreachSection companyId={id} view={sales} evidence={evidence} editable={editable} claims={claims} claudeProblem={draftingProblem()} callingNow={callingNow} />
           <Section title="Overview">
             <Panel className="p-4">
               <Facts items={[
@@ -95,9 +107,10 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
           <Section title="Next step">
             <Panel className="grid gap-4 p-4">
               {editable ? <StageForm id={id} stage={company.stage} reason={company.stage_reason ?? ""} /> : <p className="text-muted-foreground">This company belongs to <bdi>{owner}</bdi>. Ask a manager if it should be reassigned.</p>}
-              {can(actor, "companies.assign") ? <AssignForm id={id} owner={company.owner_id ?? ""} members={members.map((m) => ({ id: m.user_id, name: personName(m.full_name, m.email) }))} /> : null}
+              {can(actor, "companies.assign") ? <AssignForm id={id} owner={company.owner_id ?? ""} members={memberOptions} /> : null}
             </Panel>
           </Section>
+          <TasksSection companyId={id} view={sales} editable={editable} members={can(actor, "tasks.assign") ? memberOptions : []} me={actor.userId} />
           <ResearchSection companyId={id} research={research} problems={researchProblems()} hasWebsite={Boolean(company.website_url && company.canonical_domain)} editable={editable} researchedAt={company.researched_at} />
           <Section title="Sources">
             <Panel><ul className="divide-y">{sources.map((s) => (

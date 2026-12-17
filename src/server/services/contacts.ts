@@ -130,6 +130,9 @@ export const contactProblems = () => {
   return problems.every(Boolean) ? problems.filter((p): p is string => p !== null) : [];
 };
 
+/** Why email checks cannot run, or null. */
+export const emailCheckProblem = () => hunter.configurationProblem();
+
 /** Searches Apollo and Hunter, whichever are configured, in the background. */
 export async function startContactSearch(actor: Actor, companyId: string) {
   authorise(actor, "contacts.search");

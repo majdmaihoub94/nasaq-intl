@@ -1,24 +1,25 @@
 "use client";
 
-import { Building2, CalendarCheck, FileSearch, Search, Settings } from "lucide-react";
+import { Building2, CalendarCheck, FileSearch, KanbanSquare, Search, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
 
 /** A section is added here in the phase that makes it work. */
 const ITEMS = [
-  { href: "/today", label: "Today", icon: CalendarCheck },
-  { href: "/discover", label: "Discover", icon: Search },
-  { href: "/companies", label: "Companies", icon: Building2 },
-  { href: "/research", label: "Research", icon: FileSearch },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/today", label: "Today", icon: CalendarCheck, mobile: true },
+  { href: "/pipeline", label: "Pipeline", icon: KanbanSquare, mobile: true },
+  { href: "/companies", label: "Companies", icon: Building2, mobile: true },
+  { href: "/discover", label: "Discover", icon: Search, mobile: true },
+  { href: "/research", label: "Research", icon: FileSearch, mobile: false },
+  { href: "/settings", label: "Settings", icon: Settings, mobile: true },
 ];
 
 export function Nav({ placement }: { placement: "side" | "bottom" }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className={placement === "side" ? "grid gap-0.5" : "grid grid-cols-5"}>
-      {ITEMS.map(({ href, label, icon: Icon }) => {
+      {ITEMS.filter((item) => placement === "side" || item.mobile).map(({ href, label, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
