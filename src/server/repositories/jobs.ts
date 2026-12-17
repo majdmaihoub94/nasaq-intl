@@ -8,18 +8,24 @@ export interface QueuedJob {
   attempts: number;
 }
 
-/** Returns the open job when the same work is already waiting or running. */
+/** The column that links each type of job to the record it works on, and the payload key that names it. */
+const LINKS = {
+  "discovery.campaign": ["run_id", "runId"], "discovery.import": ["run_id", "runId"], "research.company": ["research_run_id", "runId"], "scoring.recalculate": null,
+  "contacts.search": ["contact_search_id", "runId"], "contacts.verify": ["contact_id", "contactId"], "outreach.write": ["outreach_draft_id", "draftId"],
+} as const satisfies Record<JobType, readonly [string, string] | null>;
+
+/** Returns the open job when the same work is already waiting or running. `runId` is the record the job works on. */
 export async function insertJob(
   tx: Tx,
   job: { organisationId: string; type: JobType; runId: string | null; idempotencyKey: string; createdBy: string | null; progressTotal: number },
 ): Promise<QueuedJob> {
   const definition = JOB_TYPES[job.type];
-  const isResearch = job.type === "research.company";
+  const link = LINKS[job.type];
   const inserted = await tx
     .insertInto("background_jobs")
     .values({
-      organisation_id: job.organisationId, type: job.type, run_id: isResearch ? null : job.runId, research_run_id: isResearch ? job.runId : null, idempotency_key: job.idempotencyKey,
-      payload: JSON.stringify(definition.payload.parse(job.runId ? { runId: job.runId } : {})), max_attempts: definition.maxAttempts,
+      organisation_id: job.organisationId, type: job.type, idempotency_key: job.idempotencyKey, ...(link && job.runId ? { [link[0]]: job.runId } : {}),
+      payload: JSON.stringify(definition.payload.parse(link && job.runId ? { [link[1]]: job.runId } : {})), max_attempts: definition.maxAttempts,
       progress_total: job.progressTotal, created_by: job.createdBy,
     })
     .onConflict((c) => c.columns(["organisation_id", "type", "idempotency_key"]).where("status", "in", ["queued", "running", "retrying"]).doNothing())

@@ -29,7 +29,7 @@ Needs Node.js 22.19 or newer. Docker is not needed.
    npm run dev:worker
    ```
 
-To search, put a real `TAVILY_API_KEY` in `.env.local` and restart both. To research companies, add `FIRECRAWL_API_KEY` and `ANTHROPIC_API_KEY`. There are no fake results in development. Invitation and reset links are printed by `dev:stack` instead of being emailed. To start again from nothing, stop it and delete `.local/dev-postgres` and `.local/dev-auth.json`.
+To search, put a real `TAVILY_API_KEY` in `.env.local` and restart both. To research companies, add `FIRECRAWL_API_KEY` and `ANTHROPIC_API_KEY`. To find and check contacts, add `APOLLO_API_KEY` and `HUNTER_API_KEY`. There are no fake results in development. Invitation and reset links are printed by `dev:stack` instead of being emailed. To start again from nothing, stop it and delete `.local/dev-postgres` and `.local/dev-auth.json`.
 
 ## Tests
 
@@ -87,12 +87,12 @@ The app's tables are closed to Supabase's Data API: both browser roles have no p
    | Variable | web | worker |
    |---|---|---|
    | `DATABASE_URL` | yes | yes |
-   | `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `ANTHROPIC_API_KEY` | yes | yes |
+   | `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `ANTHROPIC_API_KEY`, `APOLLO_API_KEY`, `HUNTER_API_KEY` | yes | yes |
    | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `APP_URL` | yes | no |
 
    `railway.ts` uses `DATABASE_SSL=no-verify`: the connection is encrypted, but the server's identity is not checked. Its comment says how to switch to `verify` with Supabase's certificate.
 
-   The web service needs the three API keys only to know that search and research are configured. Without the last two the app works, and research says what is missing.
+   The web service needs the API keys only to know which features are configured. Without any of them the app works, and the affected feature says what is missing. After adding Apollo or Hunter, set their price per credit under Settings, Providers and budgets: it starts at 0.
 4. Create the organisation and invite the first admin. Run this once.
    ```bash
    railway run --service web npm run admin:bootstrap -- --org "Nasaq Solutions" --email you@example.com --link

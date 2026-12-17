@@ -67,7 +67,9 @@ export async function budgetStop(tx: Tx, request: { organisationId: string; prov
   return check.ok ? null : check.reason;
 }
 
-interface Reservation { organisationId: string; provider: DiscoveryProvider; operation: string; credits: number; jobId: string; campaignId?: string | null; runId?: string; researchRunId?: string }
+/** What a request was for. */
+export interface UsageLink { campaignId?: string | null; runId?: string; researchRunId?: string; contactSearchId?: string; contactId?: string; outreachDraftId?: string }
+interface Reservation extends UsageLink { organisationId: string; provider: DiscoveryProvider; operation: string; credits: number; jobId: string }
 
 /** Reserves credits or says why not. */
 export async function reserveUsage(tx: Tx, request: Reservation, now = new Date()): Promise<{ ok: true; usageId: string } | { ok: false; reason: BudgetStop }> {
@@ -89,6 +91,7 @@ export async function reserveUsage(tx: Tx, request: Reservation, now = new Date(
     .values({
       organisation_id: request.organisationId, provider: request.provider, operation: request.operation,
       campaign_id: request.campaignId ?? null, run_id: request.runId ?? null, research_run_id: request.researchRunId ?? null, job_id: request.jobId,
+      contact_search_id: request.contactSearchId ?? null, contact_id: request.contactId ?? null, outreach_draft_id: request.outreachDraftId ?? null,
       estimated_credits: request.credits, unit_cost_usd: check.config.unit_cost_usd, created_at: now,
     })
     .returning("id")

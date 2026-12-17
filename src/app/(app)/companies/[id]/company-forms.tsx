@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { EMIRATE_NAMES, EMIRATES } from "@/domain/geography";
-import { CURRENT_STAGES, STAGE_LABELS } from "@/domain/labels";
+import { STAGE_LABELS } from "@/domain/labels";
+import { needsReason, PIPELINE, type Stage } from "@/domain/pipeline";
 
 export function EditCompany({ id, values, segments }: { id: string; values: Record<"name" | "website" | "phone" | "email" | "description" | "segmentId", string>; segments: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
@@ -44,9 +45,9 @@ export function StageForm({ id, stage, reason }: { id: string; stage: string; re
   return (
     <ActionForm action={setStageAction.bind(null, id)} success="Status updated" className="grid gap-3">
       <Field label="Status" name="stage">{(c) => (
-        <NativeSelect {...c} value={value} onChange={(e) => setValue(e.target.value)}>{CURRENT_STAGES.map((s) => <option key={s} value={s}>{s === "disqualified" ? "Not suitable" : STAGE_LABELS[s]}</option>)}</NativeSelect>
+        <NativeSelect {...c} value={value} onChange={(e) => setValue(e.target.value)}>{PIPELINE.map((s) => <option key={s} value={s}>{s === "disqualified" ? "Not suitable" : STAGE_LABELS[s]}</option>)}</NativeSelect>
       )}</Field>
-      {value === "disqualified" ? <Field label="Reason" name="reason">{(c) => <Input {...c} defaultValue={reason} dir="auto" />}</Field> : null}
+      {needsReason(value as Stage) ? <Field label="Reason" name="reason">{(c) => <Input {...c} defaultValue={reason} dir="auto" />}</Field> : null}
       <SubmitButton variant="outline">Save status</SubmitButton>
     </ActionForm>
   );

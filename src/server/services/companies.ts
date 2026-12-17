@@ -2,7 +2,8 @@ import { sql, type SqlBool } from "kysely";
 import { z } from "zod";
 import { normaliseEmail, normaliseName, normalisePhone, normaliseUrl } from "@/domain/companies/normalise";
 import { EMIRATES } from "@/domain/geography";
-import { CURRENT_STAGES, STAGE_LABELS } from "@/domain/labels";
+import { STAGE_LABELS } from "@/domain/labels";
+import { needsReason, PIPELINE, type Stage } from "@/domain/pipeline";
 import { intelligenceSchema } from "@/domain/research/advice";
 import { scoreBreakdownSchema } from "@/domain/scoring";
 import { authorise, can, type Actor } from "@/server/auth/permissions";
@@ -122,6 +123,34 @@ export async function requireEditable(tx: Tx, actor: Actor, id: string) {
 export const canEditCompany = (actor: Actor, company: { owner_id: string | null }) =>
   can(actor, "companies.edit_any") || company.owner_id === null || company.owner_id === actor.userId;
 
+/**
+ * Takes the company for contact work: finding people, drafting, recording
+ * outreach and tasks. Whoever does that work owns the company, so a colleague
+ * always sees who is working it. An unowned company is claimed in the same
+ * transaction; if a colleague claims it first, this fails.
+ */
+export async function requireWorkable(tx: Tx, actor: Actor, id: string) {
+  const company = await tx.selectFrom("companies as c").leftJoin("profiles as p", "p.id", "c.owner_id").selectAll("c").select(["p.full_name as owner_name", "p.email as owner_email"])
+    .where("c.organisation_id", "=", actor.organisationId).where("c.id", "=", id).where("c.merged_into_id", "is", null).executeTakeFirst();
+  if (!company) throw notFound("The company");
+  if (company.owner_id === actor.userId || (company.owner_id && can(actor, "companies.edit_any"))) return company;
+  if (company.owner_id) throw new AppError("forbidden", `${company.owner_name ?? company.owner_email} is working this company. Ask a manager to reassign it.`);
+  const claimed = await tx.updateTable("companies").set({ owner_id: actor.userId }).where("organisation_id", "=", actor.organisationId).where("id", "=", id)
+    .where("owner_id", "is", null).returning("id").executeTakeFirst();
+  if (!claimed) throw new AppError("conflict", "A colleague has just taken this company.");
+  await recordActivity(tx, { organisationId: actor.organisationId, companyId: id, actorId: actor.userId, type: "assigned", summary: "Took this company to work it" });
+  await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "company.claim", entityType: "company", entityId: id });
+  return { ...company, owner_id: actor.userId, owner_name: actor.name, owner_email: actor.email };
+}
+
+/** Moves a company to a stage and records the move. The caller has checked the person may. */
+export async function moveStage(tx: Tx, actor: Actor, company: { id: string; stage: Stage }, to: Stage, reason: string | null, why?: string) {
+  await tx.updateTable("companies").set({ stage: to, stage_reason: needsReason(to) ? reason : null }).where("organisation_id", "=", actor.organisationId).where("id", "=", company.id).execute();
+  await tx.insertInto("company_stage_history").values({ organisation_id: actor.organisationId, company_id: company.id, from_stage: company.stage, to_stage: to, reason: needsReason(to) ? reason : why ?? null, changed_by: actor.userId }).execute();
+  const label = to === "disqualified" ? "Not suitable" : STAGE_LABELS[to];
+  await recordActivity(tx, { organisationId: actor.organisationId, companyId: company.id, actorId: actor.userId, type: "stage", summary: `Moved to ${label}${needsReason(to) && reason ? `: ${reason}` : why ? ` (${why})` : ""}` });
+}
+
 const blank = (max: number) => z.string().trim().max(max).transform((v) => v || null);
 export const companyInput = z.object({
   name: z.string().trim().min(1, "Enter a name").max(200),
@@ -190,16 +219,18 @@ export async function updateCompany(actor: Actor, id: string, input: z.infer<typ
   });
 }
 
-export const stageInput = z.object({ stage: z.enum(CURRENT_STAGES), reason: blank(300) })
-  .refine((v) => v.stage !== "disqualified" || v.reason, { path: ["reason"], message: "Say why this company is not suitable" });
+export const stageInput = z.object({ stage: z.enum(PIPELINE), reason: blank(300) })
+  .superRefine((v, ctx) => {
+    if (needsReason(v.stage) && !v.reason) ctx.addIssue({ code: "custom", path: ["reason"], message: v.stage === "lost" ? "Say why the deal was lost" : "Say why this company is not suitable" });
+  });
+/** Stages before anyone works the company. Any other stage means someone is working it. */
+const UNWORKED: readonly Stage[] = ["discovered", "research_pending", "qualified", "disqualified"];
 
 export async function setCompanyStage(actor: Actor, id: string, input: z.infer<typeof stageInput>) {
   await withUser(actor, async (tx) => {
-    const company = await requireEditable(tx, actor, id);
-    if (company.stage === input.stage && company.stage_reason === input.reason) return;
-    await tx.updateTable("companies").set({ stage: input.stage, stage_reason: input.stage === "disqualified" ? input.reason : null })
-      .where("organisation_id", "=", actor.organisationId).where("id", "=", id).execute();
-    await recordActivity(tx, { organisationId: actor.organisationId, companyId: id, actorId: actor.userId, type: "stage", summary: `Moved to ${STAGE_LABELS[input.stage]}${input.reason && input.stage === "disqualified" ? `: ${input.reason}` : ""}` });
+    const company = UNWORKED.includes(input.stage) ? await requireEditable(tx, actor, id) : await requireWorkable(tx, actor, id);
+    if (company.stage === input.stage && (company.stage_reason ?? null) === (needsReason(input.stage) ? input.reason : null)) return;
+    await moveStage(tx, actor, company, input.stage, input.reason);
     await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "company.stage", entityType: "company", entityId: id, details: { from: company.stage, to: input.stage } });
   });
 }
@@ -273,7 +304,10 @@ export async function dismissDuplicate(actor: Actor, candidateId: string) {
  * Tables that mergeCompanies moves. An integration test fails when a table
  * with a company_id is in neither this list nor the not-yet-written one.
  */
-export const MERGED_TABLES = ["company_identifiers", "company_locations", "company_sources", "company_evidence", "discovery_results", "activities", "company_research_runs", "company_research_pages", "company_scores", "company_intelligence"] as const;
+export const MERGED_TABLES = [
+  "company_identifiers", "company_locations", "company_sources", "company_evidence", "discovery_results", "activities", "company_research_runs", "company_research_pages", "company_scores",
+  "company_intelligence", "contacts", "contact_searches", "outreach_drafts", "outreach_history", "tasks", "company_stage_history",
+] as const;
 
 /** Moves everything to the company being kept. The other row stays as a pointer. */
 export async function mergeCompanies(actor: Actor, candidateId: string, keepId: string) {
@@ -292,6 +326,18 @@ export async function mergeCompanies(actor: Actor, candidateId: string, keepId: 
 
     const researching = await tx.selectFrom("company_research_runs").select("id").where("organisation_id", "=", org).where("company_id", "in", [keepId, dropId]).where("status", "in", ["queued", "running"]).executeTakeFirst();
     if (researching) throw new AppError("conflict", "One of these companies is being researched. Wait for that to finish, then merge them.");
+    const searching = await tx.selectFrom("contact_searches").select("id").where("organisation_id", "=", org).where("company_id", "in", [keepId, dropId]).where("status", "in", ["queued", "running"]).executeTakeFirst();
+    if (searching) throw new AppError("conflict", "Contacts are being searched for at one of these companies. Wait for that to finish, then merge them.");
+
+    // The same person at both: their records follow the kept contact.
+    const twins = await tx.selectFrom("contacts as d").innerJoin("contacts as k", (j) => j.on("k.company_id", "=", keepId).on(sql<boolean>`lower(k.email) = lower(d.email)`))
+      .select(["d.id as drop", "k.id as keep"]).where("d.organisation_id", "=", org).where("d.company_id", "=", dropId).execute();
+    for (const twin of twins) {
+      for (const table of ["outreach_drafts", "outreach_history", "tasks", "contact_sources"] as const) {
+        await tx.updateTable(table).set({ contact_id: twin.keep }).where("organisation_id", "=", org).where("contact_id", "=", twin.drop).execute();
+      }
+      await tx.deleteFrom("contacts").where("organisation_id", "=", org).where("id", "=", twin.drop).execute();
+    }
 
     // Only the kept company has a current score. Its advice is numbered after what is already there.
     await tx.updateTable("company_scores").set({ is_current: false }).where("organisation_id", "=", org).where("company_id", "=", dropId).where("is_current", "=", true).execute();

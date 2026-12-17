@@ -86,7 +86,22 @@ function Breakdown({ title, rows, evidence }: { title: string; rows: NonNullable
   );
 }
 
-export function ScoreSection({ score, evidence }: { score: NonNullable<Data["score"]>; evidence: Evidence }) {
+/** Readiness rests on evidence, on contacts and on recorded replies. Names each that still exists. */
+function ReadinessCites({ ids, evidence, people, replies }: { ids: string[]; evidence: Evidence; people: Map<string, string>; replies: Set<string> }) {
+  const named = ids.flatMap((id) => people.get(id) ?? []);
+  const answered = ids.filter((id) => replies.has(id)).length;
+  const numbered = ids.some((id) => evidence.some((e) => e.id === id));
+  if (!named.length && !answered && !numbered) return <span className="text-muted-foreground"> (its source has since been removed)</span>;
+  return (
+    <>
+      {numbered ? <Cites ids={ids} evidence={evidence} /> : null}
+      {named.length ? <span className="text-muted-foreground"> · <bdi>{named.slice(0, 3).join(", ")}</bdi>{named.length > 3 ? ` and ${named.length - 3} more` : ""}</span> : null}
+      {answered ? <span className="text-muted-foreground"> · {answered === 1 ? "a recorded reply" : `${answered} recorded replies`}</span> : null}
+    </>
+  );
+}
+
+export function ScoreSection({ score, evidence, people = new Map(), replies = new Set() }: { score: NonNullable<Data["score"]>; evidence: Evidence; people?: Map<string, string>; replies?: Set<string> }) {
   const { breakdown: b } = score;
   const percent = (n: number) => `${Math.round(n * 100)}%`;
   const tiles: [string, number, string][] = [
@@ -110,7 +125,7 @@ export function ScoreSection({ score, evidence }: { score: NonNullable<Data["sco
             <Table aria-label="Contact readiness">
               <thead><tr><Th>Contact readiness</Th><Th>Evidence</Th></tr></thead>
               <tbody>{b.readiness.map((r) => (
-                <tr key={r.key}><Td>{READINESS_LABELS[r.key] ?? r.key}</Td><Td className={r.state === "yes" ? undefined : "text-muted-foreground"}>{{ yes: "Yes", no: "No", unknown: "Unknown" }[r.state]}{r.state === "yes" && r.evidence.length ? <Cites ids={r.evidence} evidence={evidence} /> : null}</Td></tr>
+                <tr key={r.key}><Td>{READINESS_LABELS[r.key] ?? r.key}</Td><Td className={r.state === "yes" ? undefined : "text-muted-foreground"}>{{ yes: "Yes", no: "No", unknown: "Unknown" }[r.state]}{r.state === "yes" && r.evidence.length ? <ReadinessCites ids={r.evidence} evidence={evidence} people={people} replies={replies} /> : null}</Td></tr>
               ))}</tbody>
             </Table>
           </div>

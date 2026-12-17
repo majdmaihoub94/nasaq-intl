@@ -31,4 +31,27 @@ export const PROVIDER_DEFAULTS = {
     unitCostUsd: 0.01,
     requestsPerMinute: 20,
   },
+  apollo: {
+    label: "Apollo",
+    description: "Contact search",
+    unit: "credit",
+    // Revealing one person's details costs at least one credit. Searching costs none.
+    dailyCreditBudget: 20,
+    monthlyCreditBudget: 100,
+    // Depends on the plan. Enter it in Settings.
+    unitCostUsd: 0,
+    // Apollo documents 600 enrichment requests an hour on some plans.
+    requestsPerMinute: 10,
+  },
+  hunter: {
+    label: "Hunter",
+    description: "Email search and verification",
+    unit: "credit",
+    dailyCreditBudget: 20,
+    monthlyCreditBudget: 50,
+    // Depends on the plan. Enter it in Settings.
+    unitCostUsd: 0,
+    // The verifier allows 300 requests a minute.
+    requestsPerMinute: 60,
+  },
 } as const;

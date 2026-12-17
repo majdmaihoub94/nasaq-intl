@@ -19,6 +19,8 @@ export default defineRailway(() => {
     TAVILY_API_KEY: preserve(),
     FIRECRAWL_API_KEY: preserve(),
     ANTHROPIC_API_KEY: preserve(),
+    APOLLO_API_KEY: preserve(),
+    HUNTER_API_KEY: preserve(),
   };
   const web = service("web", {
     source,
