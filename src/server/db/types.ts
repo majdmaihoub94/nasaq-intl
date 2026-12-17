@@ -23,9 +23,9 @@ export type ConfidenceLevel = "high" | "low" | "medium";
 
 export type ContactOrigin = "licensed_provider" | "manual" | "public_company" | "unverified" | "verified_professional";
 
-export type DataOrigin = "csv_import" | "manual" | "tavily" | "url_import";
+export type DataOrigin = "csv_import" | "manual" | "tavily" | "url_import" | "website";
 
-export type DiscoveryProvider = "tavily";
+export type DiscoveryProvider = "anthropic" | "firecrawl" | "tavily";
 
 export type DraftStatus = "approved" | "draft" | "rejected";
 
@@ -34,6 +34,10 @@ export type DuplicateStatus = "merged" | "not_duplicate" | "pending";
 export type EmailStatus = "invalid" | "unknown" | "unverified" | "verified";
 
 export type Emirate = "abu_dhabi" | "ajman" | "dubai" | "fujairah" | "ras_al_khaimah" | "sharjah" | "umm_al_quwain";
+
+export type EvidenceFactor = "active_project" | "confirmed_interest" | "customer_segment" | "geography" | "partnership_potential" | "procurement" | "project_portfolio" | "recent_activity" | "service_compatibility";
+
+export type EvidenceStrength = "against" | "partial" | "strong";
 
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
@@ -72,6 +76,12 @@ export type OutreachChannel = "email" | "in_person" | "linkedin" | "phone" | "wh
 export type PipelineStage = "contact_identified" | "contacted" | "discovered" | "disqualified" | "lost" | "meeting_scheduled" | "negotiation" | "nurture" | "proposal_requested" | "proposal_submitted" | "qualified" | "ready_for_outreach" | "requirements_collected" | "research_pending" | "responded" | "won";
 
 export type ProjectStage = "architecture" | "completed" | "concept" | "construction" | "finishing" | "handover" | "interior_design" | "mep_design" | "procurement" | "technical_specification" | "unknown";
+
+export type ResearchPageKind = "about" | "careers" | "contact" | "home" | "news" | "portfolio" | "project" | "services" | "team";
+
+export type ResearchPageStatus = "failed" | "fetched" | "pending" | "skipped";
+
+export type ResearchTrigger = "automatic" | "bulk" | "manual";
 
 export type ResultDecision = "accepted" | "error" | "needs_review" | "pending" | "rejected";
 
@@ -131,6 +141,7 @@ export interface BackgroundJobs {
   payload: Generated<Json>;
   progress_done: Generated<number>;
   progress_total: Generated<number>;
+  research_run_id: string | null;
   run_id: string | null;
   started_at: Timestamp | null;
   status: Generated<JobStatus>;
@@ -152,6 +163,7 @@ export interface Companies {
   organisation_id: string;
   owner_id: string | null;
   phone: string | null;
+  researched_at: Timestamp | null;
   segment_id: string | null;
   stage: Generated<PipelineStage>;
   stage_reason: string | null;
@@ -176,13 +188,19 @@ export interface CompanyEvidence {
   company_id: string;
   confidence: ConfidenceLevel;
   created_at: Generated<Timestamp>;
+  factor: EvidenceFactor | null;
   field: string;
   id: Generated<string>;
   organisation_id: string;
   origin: DataOrigin;
+  project_stage: ProjectStage | null;
+  research_run_id: string | null;
   retrieved_at: Generated<Timestamp>;
   source_id: string | null;
   source_url: string | null;
+  stated_on: Timestamp | null;
+  strength: EvidenceStrength | null;
+  superseded_at: Timestamp | null;
   supporting_text: string | null;
   value: string;
   verification: Generated<VerificationStatus>;
@@ -210,6 +228,7 @@ export interface CompanyIntelligence {
   model: string;
   organisation_id: string;
   prompt_version: string;
+  research_run_id: string | null;
   version: number;
 }
 
@@ -222,6 +241,43 @@ export interface CompanyLocations {
   emirate: Emirate | null;
   id: Generated<string>;
   organisation_id: string;
+}
+
+export interface CompanyResearchPages {
+  company_id: string;
+  content: string | null;
+  created_at: Generated<Timestamp>;
+  error_message: string | null;
+  http_status: number | null;
+  id: Generated<string>;
+  kind: ResearchPageKind;
+  organisation_id: string;
+  position: number;
+  retrieved_at: Timestamp | null;
+  run_id: string;
+  status: Generated<ResearchPageStatus>;
+  suspicious: Generated<boolean>;
+  title: string | null;
+  url: string;
+}
+
+export interface CompanyResearchRuns {
+  claims_kept: Generated<number>;
+  claims_rejected: Generated<number>;
+  company_id: string;
+  created_at: Generated<Timestamp>;
+  error_message: string | null;
+  extracted_at: Timestamp | null;
+  finished_at: Timestamp | null;
+  id: Generated<string>;
+  max_pages: number;
+  organisation_id: string;
+  requested_by: string | null;
+  started_at: Timestamp | null;
+  status: Generated<RunStatus>;
+  stop_reason: string | null;
+  trigger: ResearchTrigger;
+  website_url: string;
 }
 
 export interface CompanyScores {
@@ -450,6 +506,10 @@ export interface Organisations {
   excluded_domains: Generated<string[]>;
   id: Generated<string>;
   name: string;
+  research_auto: Generated<boolean>;
+  research_auto_min_relevance: Generated<number>;
+  research_max_attempts: Generated<number>;
+  research_max_pages: Generated<number>;
   snippet_retention_days: Generated<number>;
   updated_at: Generated<Timestamp>;
 }
@@ -557,11 +617,15 @@ export interface ProviderUsage {
   estimated_credits: Numeric;
   http_status: number | null;
   id: Generated<string>;
+  input_tokens: number | null;
   job_id: string | null;
+  model: string | null;
   operation: string;
   organisation_id: string;
+  output_tokens: number | null;
   provider: DiscoveryProvider;
   provider_request_id: string | null;
+  research_run_id: string | null;
   run_id: string | null;
   settled_at: Timestamp | null;
   status: Generated<UsageStatus>;
@@ -631,6 +695,8 @@ export interface DB {
   company_identifiers: CompanyIdentifiers;
   company_intelligence: CompanyIntelligence;
   company_locations: CompanyLocations;
+  company_research_pages: CompanyResearchPages;
+  company_research_runs: CompanyResearchRuns;
   company_scores: CompanyScores;
   company_sources: CompanySources;
   contact_sources: ContactSources;

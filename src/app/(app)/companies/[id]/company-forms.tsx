@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { EMIRATE_NAMES, EMIRATES } from "@/domain/geography";
-import { PHASE_1_STAGES, STAGE_LABELS } from "@/domain/labels";
+import { CURRENT_STAGES, STAGE_LABELS } from "@/domain/labels";
 
 export function EditCompany({ id, values, segments }: { id: string; values: Record<"name" | "website" | "phone" | "email" | "description" | "segmentId", string>; segments: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
@@ -44,7 +44,7 @@ export function StageForm({ id, stage, reason }: { id: string; stage: string; re
   return (
     <ActionForm action={setStageAction.bind(null, id)} success="Status updated" className="grid gap-3">
       <Field label="Status" name="stage">{(c) => (
-        <NativeSelect {...c} value={value} onChange={(e) => setValue(e.target.value)}>{PHASE_1_STAGES.map((s) => <option key={s} value={s}>{s === "disqualified" ? "Not suitable" : STAGE_LABELS[s]}</option>)}</NativeSelect>
+        <NativeSelect {...c} value={value} onChange={(e) => setValue(e.target.value)}>{CURRENT_STAGES.map((s) => <option key={s} value={s}>{s === "disqualified" ? "Not suitable" : STAGE_LABELS[s]}</option>)}</NativeSelect>
       )}</Field>
       {value === "disqualified" ? <Field label="Reason" name="reason">{(c) => <Input {...c} defaultValue={reason} dir="auto" />}</Field> : null}
       <SubmitButton variant="outline">Save status</SubmitButton>

@@ -27,13 +27,24 @@ erDiagram
   discovery_runs ||--o{ provider_usage : spends
 ```
 
+## Phase 2 relationships
+
+```mermaid
+erDiagram
+  companies ||--o{ company_research_runs : researched_by
+  company_research_runs ||--o{ company_research_pages : reads
+  company_research_runs ||--o{ company_evidence : finds
+  company_research_runs ||--o{ provider_usage : spends
+  background_jobs ||--o| company_research_runs : processes
+  companies ||--o{ company_intelligence : analysed_as
+  companies ||--o{ company_scores : scored
+  scoring_rules ||--o{ company_scores : versioned_by
+```
+
 ## Later-phase relationships
 
 ```mermaid
 erDiagram
-  companies ||--o{ company_intelligence : analysed_as
-  companies ||--o{ company_scores : scored
-  scoring_rules ||--o{ company_scores : versioned_by
   companies ||--o{ contacts : employs
   contacts ||--o{ contact_sources : sourced_from
   projects ||--o{ project_companies : involves
@@ -49,7 +60,7 @@ erDiagram
   companies ||--o{ meetings : books
 ```
 
-The later-phase tables exist from the first migration set so foreign keys and policies are settled. Nothing in Phase 1 writes to them except `activities` and the default row in `scoring_rules`.
+The later-phase tables exist from the first migration set so foreign keys and policies are settled. Nothing writes to them yet except `activities`.
 
 ## Additions to the requested table list
 
@@ -57,11 +68,15 @@ The later-phase tables exist from the first migration set so foreign keys and po
 |---|---|
 | `company_identifiers` | Deduplication needs several domains, phones and provider ids per company. It also holds Google place ids, the only Places content Google allows us to keep |
 | `company_duplicate_candidates` | Human review of uncertain matches |
+| `company_research_runs`, `company_research_pages` | The research queue, with a checkpoint for each page so a retry does not pay twice |
 | `discovery_run_queries` | Per-query checkpoint, cost and error, which makes runs resumable |
 
 ## Provenance and retention
 
-- `company_evidence` holds one row per claim: field, value, source URL, retrieval date, supporting text, confidence, provider and verification status.
+- `company_evidence` holds one row per claim: field, value, source URL, retrieval date, supporting text, confidence, provider and verification status. `superseded_at` marks claims replaced by newer research. `factor` and `strength` say what a claim means for the score.
+- `company_scores.breakdown` lists the evidence ids behind every point. One row per company has `is_current`.
+- `company_intelligence` keeps every version, with the model and prompt version that wrote it.
+- `company_research_pages.content` is third-party text. It is deleted once evidence is extracted. If research fails, the worker clears it after the retention period.
 - `company_sources` records the provider, its licence note and whether export is allowed.
 - `discovery_results.snippet` is third-party text. The worker clears it every six hours after the organisation's retention period (default 180 days).
 - `audit_logs` is append-only for the application role.

@@ -260,13 +260,13 @@ export async function retryJob(actor: Actor, jobId: string) {
       .where("organisation_id", "=", actor.organisationId).where("id", "=", jobId).executeTakeFirst();
     if (!old) throw notFound("The job");
     if (!can(actor, "jobs.manage_any") && old.created_by !== actor.userId) throw new AppError("forbidden", "You can only retry your own jobs.");
-    if (old.status !== "dead_letter" || !old.run_id || !isJobType(old.type)) throw new AppError("conflict", "Only failed jobs can be retried.");
+    if (old.status !== "dead_letter" || !isJobType(old.type)) throw new AppError("conflict", "Only failed jobs can be retried.");
     const active = await tx.selectFrom("background_jobs").select("id").where("organisation_id", "=", actor.organisationId)
-      .where("run_id", "=", old.run_id)
+      .where("type", "=", old.type).where("idempotency_key", "=", old.idempotency_key)
       // Compared in the database: a JavaScript date drops the microseconds.
       .where("created_at", ">", (eb) => eb.selectFrom("background_jobs as o").select("o.created_at").where("o.organisation_id", "=", actor.organisationId).where("o.id", "=", jobId)).executeTakeFirst();
     if (active) throw new AppError("conflict", "This job has already been retried.");
-    const next = await insertJob(tx, { organisationId: actor.organisationId, type: old.type, runId: old.run_id, idempotencyKey: old.idempotency_key, createdBy: actor.userId, progressTotal: old.progress_total });
+    const next = await insertJob(tx, { organisationId: actor.organisationId, type: old.type, runId: old.run_id ?? old.research_run_id, idempotencyKey: old.idempotency_key, createdBy: actor.userId, progressTotal: old.progress_total });
     await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "job.retry", entityType: "background_job", entityId: next.id, details: { previousJobId: jobId } });
     return next;
   });

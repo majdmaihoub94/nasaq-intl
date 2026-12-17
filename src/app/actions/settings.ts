@@ -8,7 +8,7 @@ import { organisationInput, saveOrganisation } from "@/server/services/campaigns
 import { saveSegment, segmentInput } from "@/server/services/segments";
 import { asActor, id, lines, text } from "./run";
 
-const provider = z.enum(["tavily"]);
+const provider = z.enum(["tavily", "firecrawl", "anthropic"]);
 
 export async function inviteMemberAction(form: FormData) {
   return asActor(async (actor) => {

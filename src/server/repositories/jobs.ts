@@ -11,14 +11,15 @@ export interface QueuedJob {
 /** Returns the open job when the same work is already waiting or running. */
 export async function insertJob(
   tx: Tx,
-  job: { organisationId: string; type: JobType; runId: string; idempotencyKey: string; createdBy: string | null; progressTotal: number },
+  job: { organisationId: string; type: JobType; runId: string | null; idempotencyKey: string; createdBy: string | null; progressTotal: number },
 ): Promise<QueuedJob> {
   const definition = JOB_TYPES[job.type];
+  const isResearch = job.type === "research.company";
   const inserted = await tx
     .insertInto("background_jobs")
     .values({
-      organisation_id: job.organisationId, type: job.type, run_id: job.runId, idempotency_key: job.idempotencyKey,
-      payload: JSON.stringify(definition.payload.parse({ runId: job.runId })), max_attempts: definition.maxAttempts,
+      organisation_id: job.organisationId, type: job.type, run_id: isResearch ? null : job.runId, research_run_id: isResearch ? job.runId : null, idempotency_key: job.idempotencyKey,
+      payload: JSON.stringify(definition.payload.parse(job.runId ? { runId: job.runId } : {})), max_attempts: definition.maxAttempts,
       progress_total: job.progressTotal, created_by: job.createdBy,
     })
     .onConflict((c) => c.columns(["organisation_id", "type", "idempotency_key"]).where("status", "in", ["queued", "running", "retrying"]).doNothing())

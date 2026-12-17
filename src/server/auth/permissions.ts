@@ -19,6 +19,8 @@ const MATRIX = {
   "companies.edit_any": ["admin", "manager"],
   "companies.assign": ["admin", "manager"],
   "companies.delete": ["admin"],
+  "research.bulk": ["admin", "manager"],
+  "scoring.manage": ["admin", "manager"],
   "duplicates.resolve": ["admin", "manager"],
   "segments.manage": ["admin", "manager"],
   "jobs.manage_any": ["admin", "manager"],

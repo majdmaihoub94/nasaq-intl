@@ -45,9 +45,12 @@ export async function startDueCampaigns(now = new Date()): Promise<number> {
 }
 
 /** Clears third-party text that has passed the organisation's retention period. */
-export async function purgeExpiredSnippets(): Promise<number> {
+export async function purgeExpiredText(): Promise<number> {
   const result = await withSystem((tx) => tx.updateTable("discovery_results as r").from("organisations as o")
     .set({ snippet: null }).whereRef("o.id", "=", "r.organisation_id").where("r.snippet", "is not", null)
     .where(sql<boolean>`r.retrieved_at < now() - make_interval(days => o.snippet_retention_days)`).executeTakeFirst());
-  return Number(result.numUpdatedRows);
+  const pages = await withSystem((tx) => tx.updateTable("company_research_pages as p").from("organisations as o")
+    .set({ content: null }).whereRef("o.id", "=", "p.organisation_id").where("p.content", "is not", null)
+    .where(sql<boolean>`p.created_at < now() - make_interval(days => o.snippet_retention_days)`).executeTakeFirst());
+  return Number(result.numUpdatedRows) + Number(pages.numUpdatedRows);
 }

@@ -48,7 +48,7 @@ export type Tone = keyof typeof TONES;
 
 export const STATUS_TONES: Record<string, Tone> = {
   queued: "neutral", running: "active", retrying: "warn", completed: "good", succeeded: "good", partial: "warn", failed: "bad", dead_letter: "bad", cancelled: "neutral",
-  discovered: "neutral", research_pending: "active", disqualified: "bad", active: "good", paused: "warn", archived: "neutral", invited: "warn", deactivated: "neutral",
+  discovered: "neutral", research_pending: "active", qualified: "good", fetched: "good", verified: "good", disputed: "bad", unverified: "neutral", disqualified: "bad", active: "good", paused: "warn", archived: "neutral", invited: "warn", deactivated: "neutral",
   pending: "neutral", needs_review: "warn", accepted: "good", rejected: "neutral", error: "bad", done: "good", skipped: "neutral", settled: "good", reserved: "active", released: "neutral",
 };
 

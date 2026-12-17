@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { EMIRATE_NAMES, EMIRATES, type Emirate } from "@/domain/geography";
-import { ORIGIN_LABELS, PHASE_1_STAGES, STAGE_LABELS } from "@/domain/labels";
+import { ORIGIN_LABELS, CURRENT_STAGES, STAGE_LABELS } from "@/domain/labels";
 import { count, formatDate, personName } from "@/lib/format";
 import { can } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
@@ -18,6 +18,8 @@ import { CompanyTable } from "./company-table";
 
 export const metadata: Metadata = { title: "Companies" };
 
+const SCORE_STEPS = [20, 40, 60, 80];
+
 export default async function CompaniesPage({ searchParams }: PageProps<"/companies">) {
   const actor = await requireActor();
   const params = await searchParams;
@@ -26,7 +28,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
   const [{ rows, total }, segments, members, duplicates] = await Promise.all([
     listCompanies(actor, filters), listSegments(actor), listMembers(actor, true), can(actor, "duplicates.resolve") ? listDuplicates(actor) : [],
   ]);
-  const filtered = Boolean(filters.q || filters.segment || filters.emirate || filters.stage || filters.owner || filters.origin);
+  const filtered = Boolean(filters.q || filters.segment || filters.emirate || filters.stage || filters.owner || filters.origin || filters.fit || filters.intent || filters.readiness || filters.research);
   const href = (page: number) => {
     const next = new URLSearchParams(Object.entries(single).filter((e): e is [string, string] => typeof e[1] === "string" && e[0] !== "page"));
     if (page > 1) next.set("page", String(page));
@@ -50,7 +52,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
         </NativeSelect>
         <NativeSelect name="stage" defaultValue={filters.stage ?? ""} aria-label="Status" className="md:w-40">
           <option value="">Any status</option>
-          {PHASE_1_STAGES.map((s) => <option key={s} value={s}>{STAGE_LABELS[s]}</option>)}
+          {CURRENT_STAGES.map((s) => <option key={s} value={s}>{STAGE_LABELS[s]}</option>)}
         </NativeSelect>
         <NativeSelect name="owner" defaultValue={filters.owner ?? ""} aria-label="Salesperson" className="md:w-40">
           <option value="">Anyone</option><option value="me">Mine</option><option value="none">Unassigned</option>
@@ -60,20 +62,30 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
           <option value="">Any source</option>
           {Object.entries(ORIGIN_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </NativeSelect>
+        {([["fit", "Company fit"], ["intent", "Buying intent"], ["readiness", "Contact readiness"]] as const).map(([name, label]) => (
+          <NativeSelect key={name} name={name} defaultValue={filters[name] ?? ""} aria-label={label} className="md:w-48">
+            <option value="">Any {label.toLowerCase()}</option>
+            {SCORE_STEPS.map((n) => <option key={n} value={n}>{label} {n}+</option>)}
+          </NativeSelect>
+        ))}
+        <NativeSelect name="research" defaultValue={filters.research ?? ""} aria-label="Research" className="md:w-44">
+          <option value="">Any research</option><option value="none">Not researched</option><option value="active">Being researched</option><option value="done">Researched</option><option value="stale">Researched over 90 days ago</option>
+        </NativeSelect>
         <NativeSelect name="sort" defaultValue={filters.sort === "newest" ? "" : filters.sort} aria-label="Sort by" className="md:w-36">
-          <option value="">Newest first</option><option value="oldest">Oldest first</option><option value="updated">Last updated</option><option value="name">Name</option>
+          <option value="">Newest first</option><option value="priority">Highest priority</option><option value="oldest">Oldest first</option><option value="updated">Last updated</option><option value="name">Name</option>
         </NativeSelect>
       </FilterBar>
       {rows.length ? (
         <>
           <CompanyTable
-            canAssign={can(actor, "companies.assign")}
+            canAssign={can(actor, "companies.assign")} canResearch={can(actor, "research.bulk")}
             members={members.map((m) => ({ id: m.user_id, name: personName(m.full_name, m.email) }))}
             rows={rows.map((r) => ({
               id: r.id, name: r.name, established: r.name_established, domain: r.canonical_domain, segment: r.segment_name,
               emirates: (r.emirates ?? []).map((e) => EMIRATE_NAMES[e as Emirate].en).join(", "), stage: r.stage, stageLabel: STAGE_LABELS[r.stage],
               owner: r.owner_id ? personName(r.owner_name, r.owner_email) : null, sources: (r.origins ?? []).map((o) => ORIGIN_LABELS[o as keyof typeof ORIGIN_LABELS]).join(", "),
               added: formatDate(r.created_at), duplicate: r.has_duplicate,
+              score: r.overall_priority === null ? null : { fit: r.company_fit!, intent: r.buying_intent!, readiness: r.contact_readiness!, priority: Math.round(r.overall_priority), coverage: Math.round(r.evidence_coverage! * 100) },
             }))}
           />
           <Pagination page={filters.page} pageSize={PAGE_SIZE} total={total} href={href} />

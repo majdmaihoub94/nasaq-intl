@@ -43,12 +43,8 @@ export const BUDGET_STOPS = {
 } as const;
 export type BudgetStop = keyof typeof BUDGET_STOPS;
 
-/** Reserves credits or says why not. The row lock makes concurrent reservations queue up. */
-export async function reserveUsage(
-  tx: Tx,
-  request: { organisationId: string; provider: DiscoveryProvider; operation: string; credits: number; campaignId: string | null; runId: string; jobId: string },
-  now = new Date(),
-): Promise<{ ok: true; usageId: string } | { ok: false; reason: BudgetStop }> {
+/** Locks the provider's row, so that concurrent reservations queue up, and checks its limits. */
+async function checkBudget(tx: Tx, request: { organisationId: string; provider: DiscoveryProvider; credits: number }, now: Date) {
   const config = await tx
     .selectFrom("provider_configurations")
     .selectAll()
@@ -56,12 +52,27 @@ export async function reserveUsage(
     .where("provider", "=", request.provider)
     .forUpdate()
     .executeTakeFirst();
-  if (!config?.enabled) return { ok: false, reason: "provider_disabled" };
-  if (config.suspended_at) return { ok: false, reason: "provider_suspended" };
+  if (!config?.enabled) return { ok: false, reason: "provider_disabled" } as const;
+  if (config.suspended_at) return { ok: false, reason: "provider_suspended" } as const;
 
   const spend = await providerSpend(tx, request.organisationId, request.provider, now);
-  if (spend.month + request.credits > config.monthly_credit_budget) return { ok: false, reason: "monthly_budget" };
-  if (spend.today + request.credits > config.daily_credit_budget) return { ok: false, reason: "daily_budget" };
+  if (spend.month + request.credits > config.monthly_credit_budget) return { ok: false, reason: "monthly_budget" } as const;
+  if (spend.today + request.credits > config.daily_credit_budget) return { ok: false, reason: "daily_budget" } as const;
+  return { ok: true, config } as const;
+}
+
+/** Asks whether a later request could be paid for, without reserving anything. */
+export async function budgetStop(tx: Tx, request: { organisationId: string; provider: DiscoveryProvider; credits: number }, now = new Date()): Promise<BudgetStop | null> {
+  const check = await checkBudget(tx, request, now);
+  return check.ok ? null : check.reason;
+}
+
+interface Reservation { organisationId: string; provider: DiscoveryProvider; operation: string; credits: number; jobId: string; campaignId?: string | null; runId?: string; researchRunId?: string }
+
+/** Reserves credits or says why not. */
+export async function reserveUsage(tx: Tx, request: Reservation, now = new Date()): Promise<{ ok: true; usageId: string } | { ok: false; reason: BudgetStop }> {
+  const check = await checkBudget(tx, request, now);
+  if (!check.ok) return check;
   if (request.campaignId) {
     const campaign = await tx
       .selectFrom("discovery_campaigns")
@@ -77,8 +88,8 @@ export async function reserveUsage(
     .insertInto("provider_usage")
     .values({
       organisation_id: request.organisationId, provider: request.provider, operation: request.operation,
-      campaign_id: request.campaignId, run_id: request.runId, job_id: request.jobId,
-      estimated_credits: request.credits, unit_cost_usd: config.unit_cost_usd, created_at: now,
+      campaign_id: request.campaignId ?? null, run_id: request.runId ?? null, research_run_id: request.researchRunId ?? null, job_id: request.jobId,
+      estimated_credits: request.credits, unit_cost_usd: check.config.unit_cost_usd, created_at: now,
     })
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -89,13 +100,14 @@ export async function settleUsage(
   tx: Tx,
   organisationId: string,
   usageId: string,
-  outcome: { status: "settled" | "released"; actualCredits?: number | null; httpStatus?: number | null; errorCode?: string | null; requestId?: string | null; durationMs: number },
+  outcome: { status: "settled" | "released"; actualCredits?: number | null; httpStatus?: number | null; errorCode?: string | null; requestId?: string | null; durationMs: number; model?: string; inputTokens?: number; outputTokens?: number },
 ) {
   await tx
     .updateTable("provider_usage")
     .set({
       status: outcome.status, actual_credits: outcome.actualCredits ?? null, http_status: outcome.httpStatus ?? null,
       error_code: outcome.errorCode ?? null, provider_request_id: outcome.requestId ?? null, duration_ms: outcome.durationMs, settled_at: new Date(),
+      model: outcome.model ?? null, input_tokens: outcome.inputTokens ?? null, output_tokens: outcome.outputTokens ?? null,
     })
     .where("organisation_id", "=", organisationId)
     .where("id", "=", usageId)

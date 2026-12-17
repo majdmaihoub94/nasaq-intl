@@ -5,10 +5,10 @@ export const STAGE_LABELS = {
   negotiation: "Negotiation", won: "Won", lost: "Lost", nurture: "Nurture", disqualified: "Disqualified",
 } as const;
 
-/** Stages a person can set before research and outreach exist. */
-export const PHASE_1_STAGES = ["discovered", "research_pending", "disqualified"] as const;
+/** Stages a person can set before contacts and outreach exist. */
+export const CURRENT_STAGES = ["discovered", "research_pending", "qualified", "disqualified"] as const;
 
-export const ORIGIN_LABELS = { tavily: "Tavily search", url_import: "URL import", csv_import: "CSV import", manual: "Entered manually" } as const;
+export const ORIGIN_LABELS = { tavily: "Tavily search", url_import: "URL import", csv_import: "CSV import", manual: "Entered manually", website: "Company website" } as const;
 export const ROLE_LABELS = { admin: "Admin", manager: "Manager", salesperson: "Salesperson" } as const;
 export const RUN_STATUS_LABELS = { queued: "Queued", running: "Running", completed: "Completed", partial: "Partly completed", failed: "Failed", cancelled: "Cancelled" } as const;
 export const JOB_STATUS_LABELS = { queued: "Queued", running: "Running", retrying: "Waiting to retry", succeeded: "Succeeded", partial: "Partly completed", cancelled: "Cancelled", dead_letter: "Failed" } as const;
@@ -16,4 +16,25 @@ export const DECISION_LABELS = { pending: "Pending", needs_review: "To review", 
 export const FREQUENCY_LABELS = { manual: "Manual", daily: "Daily", weekly: "Weekly", monthly: "Monthly" } as const;
 export const FIELD_LABELS: Record<string, string> = {
   name: "Name", website: "Website", phone: "Phone", email: "Email", emirate: "Emirate", description: "Description", address: "Address", segment: "Segment",
+  industry: "Industry", service: "Service", customer_focus: "Customers", positioning: "Positioning", project: "Project", partnership: "Partnership", person: "Person",
+  news: "News", automation_need: "Possible automation need", automation_capability: "Existing automation capability", competing_service: "Competing service",
+  interest: "Confirmed interest", note: "Note",
 };
+
+export const FACTOR_LABELS: Record<string, string> = {
+  service_compatibility: "Fits our services", customer_segment: "Fits the segment", partnership_potential: "Repeat partnership", project_portfolio: "Relevant projects", geography: "Location",
+  active_project: "Active project", project_stage: "Suitable project stage", procurement: "Procurement or requirements", recent_activity: "Recent activity", confirmed_interest: "Confirmed interest",
+};
+export const FACTOR_STATE_LABELS = { supported: "Supported", partial: "Partly supported", against: "Evidence against", conflicting: "Conflicting evidence", unknown: "Unknown" } as const;
+export const STRENGTH_LABELS = { strong: "Supports", partial: "Partly supports", against: "Counts against" } as const;
+export const READINESS_LABELS: Record<string, string> = {
+  decision_maker: "Decision-maker identified", role_verified: "Role verified", email_verified: "Business email verified", phone_available: "Business phone available",
+  existing_relationship: "Existing relationship", permitted_channel: "Permitted outreach channel",
+};
+export const PROJECT_STAGE_LABELS = {
+  concept: "Concept", architecture: "Architecture", interior_design: "Interior design", technical_specification: "Technical specification", mep_design: "MEP design", procurement: "Procurement",
+  construction: "Construction", finishing: "Finishing", handover: "Handover", completed: "Completed", unknown: "Stage unknown",
+} as const;
+export const PAGE_KIND_LABELS = { home: "Home", about: "About", services: "Services", portfolio: "Portfolio", project: "Project", contact: "Contact", team: "Team", news: "News", careers: "Careers" } as const;
+export const PAGE_STATUS_LABELS = { pending: "Waiting", fetched: "Read", failed: "Not read", skipped: "Skipped" } as const;
+export const TRIGGER_LABELS = { manual: "Requested", bulk: "Bulk request", automatic: "Automatic" } as const;

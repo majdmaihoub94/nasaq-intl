@@ -1,7 +1,6 @@
 import type { Language, SearchDepth } from "@/domain/discovery/plan";
-import type { DiscoveryProvider as ProviderId } from "@/server/db/types";
-
-export type { ProviderId };
+/** Providers that can search for companies. */
+export type ProviderId = "tavily";
 
 export interface DiscoveryRequest {
   query: string;

@@ -10,7 +10,9 @@ import { csvImportInput, startCsvImport, startUrlImport } from "@/server/service
 import { cancelRun, getRun, listResults, retryJob, reviewResults, startCampaignRun } from "@/server/services/runs";
 import { campaignHandler } from "@/worker/handlers/campaign";
 import { importHandler } from "@/worker/handlers/import";
-import { purgeExpiredSnippets, startDueCampaigns, sweepJobs } from "@/worker/maintenance";
+import { recalculateHandler } from "@/worker/handlers/recalculate";
+import { researchHandler } from "@/worker/handlers/research";
+import { purgeExpiredText, startDueCampaigns, sweepJobs } from "@/worker/maintenance";
 import { processJob } from "@/worker/runner";
 import { freePort } from "../support/local-services";
 import { page, startTavilyStub } from "../support/tavily-stub";
@@ -37,7 +39,7 @@ beforeEach(async () => {
 
 const work = async (runId: string, shutdown = never) => {
   const { job } = (await getRun(org.admin, runId))!;
-  await processJob(job!.id, { "discovery.campaign": campaignHandler(redis), "discovery.import": importHandler }, shutdown);
+  await processJob(job!.id, { "discovery.campaign": campaignHandler(redis), "discovery.import": importHandler, "research.company": researchHandler(redis), "scoring.recalculate": recalculateHandler }, shutdown);
   return (await getRun(org.admin, runId))!;
 };
 const companies = async () => (await listCompanies(org.admin, companyFilters.parse({ q: "", sort: "oldest", page: 1 }))).rows;
@@ -259,10 +261,10 @@ describe("maintenance", () => {
     stub.respondWith(() => page([hit("Old", "old-excerpt.ae")]));
     const runId = await startCampaignRun(org.admin, await makeCampaign(org, { maxQueries: 1, extraKeywords: ["architects"] }), false);
     await work(runId);
-    await purgeExpiredSnippets();
+    await purgeExpiredText();
     expect((await listResults(org.admin, runId, null, 1))[0]!.snippet).not.toBeNull();
     await withSystem((tx) => tx.updateTable("discovery_results").set({ retrieved_at: new Date(Date.now() - 200 * 86_400_000) }).where("run_id", "=", runId).execute());
-    await purgeExpiredSnippets();
+    await purgeExpiredText();
     expect((await listResults(org.admin, runId, null, 1))[0]).toMatchObject({ snippet: null, domain: "old-excerpt.ae" });
     expect(await companies()).toHaveLength(1);
   });

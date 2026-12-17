@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = 3210;
 
-/** Runs the production build against real PostgreSQL, Redis and a worker. Only Supabase Auth and Tavily are local stand-ins. */
+/** Runs the production build against real PostgreSQL, Redis and a worker. Only Supabase Auth, Tavily, Firecrawl and Claude are local stand-ins. */
 export default defineConfig({
   testDir: "tests/e2e", fullyParallel: false, workers: 1, retries: 0, timeout: 60_000, expect: { timeout: 15_000 },
   reporter: [["list"]],

@@ -2,7 +2,7 @@
 
 Finds UAE companies that could become Nasaq customers or partners, records where every fact came from, and gives the sales team one shared list to work through.
 
-Phase 1 covers sign-in and roles, segments, search campaigns, URL and CSV import, the company database with duplicate review, background jobs and spending limits. See [docs/PROGRESS.md](docs/PROGRESS.md) for status and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
+It covers sign-in and roles, segments, search campaigns, URL and CSV import, the company database with duplicate review, website research with quoted evidence, scoring, background jobs and spending limits. See [docs/PROGRESS.md](docs/PROGRESS.md) for status and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
 
 ## Run it locally
 
@@ -29,7 +29,7 @@ Needs Node.js 22.19 or newer. Docker is not needed.
    npm run dev:worker
    ```
 
-To search, put a real `TAVILY_API_KEY` in `.env.local` and restart both. There is no fake search in development. Invitation and reset links are printed by `dev:stack` instead of being emailed. To start again from nothing, stop it and delete `.local/dev-postgres` and `.local/dev-auth.json`.
+To search, put a real `TAVILY_API_KEY` in `.env.local` and restart both. To research companies, add `FIRECRAWL_API_KEY` and `ANTHROPIC_API_KEY`. There are no fake results in development. Invitation and reset links are printed by `dev:stack` instead of being emailed. To start again from nothing, stop it and delete `.local/dev-postgres` and `.local/dev-auth.json`.
 
 ## Tests
 
@@ -39,7 +39,7 @@ To search, put a real `TAVILY_API_KEY` in `.env.local` and restart both. There i
 | `npm run test:integration` | Services, security policies and the worker on real PostgreSQL and Redis |
 | `npm run build && npm run test:e2e` | The production build in a browser |
 
-Browser tests need Chromium (`npx playwright install chromium`), or set `E2E_BROWSER_CHANNEL=chrome` to use an installed Chrome with a clean profile. Tavily and Supabase Auth are local stand-ins in all tests.
+Browser tests need Chromium (`npx playwright install chromium`), or set `E2E_BROWSER_CHANNEL=chrome` to use an installed Chrome with a clean profile. Tavily, Firecrawl, Claude and Supabase Auth are local stand-ins in all tests.
 
 ## Database migrations
 
@@ -87,19 +87,19 @@ The app's tables are closed to Supabase's Data API: both browser roles have no p
    | Variable | web | worker |
    |---|---|---|
    | `DATABASE_URL` | yes | yes |
-   | `TAVILY_API_KEY` | yes | yes |
+   | `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `ANTHROPIC_API_KEY` | yes | yes |
    | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `APP_URL` | yes | no |
 
    `railway.ts` uses `DATABASE_SSL=no-verify`: the connection is encrypted, but the server's identity is not checked. Its comment says how to switch to `verify` with Supabase's certificate.
 
-   The web service needs the Tavily key only to know that search is configured.
+   The web service needs the three API keys only to know that search and research are configured. Without the last two the app works, and research says what is missing.
 4. Create the organisation and invite the first admin. Run this once.
    ```bash
    railway run --service web npm run admin:bootstrap -- --org "Nasaq Solutions" --email you@example.com --link
    ```
    It prints a private one-time link for setting the password. Without `--link` it sends an email instead. If the link expires, run it again for a new one.
 5. Check that Redis reports `noeviction` for `CONFIG GET maxmemory-policy`. BullMQ can lose deliveries otherwise.
-6. In the app, open **Settings > Providers and budgets** and match the limits to your Tavily plan before the first run.
+6. In the app, open **Settings > Providers and budgets** and match the limits to your Tavily, Firecrawl and Anthropic plans before the first run.
 
 `/api/health` on web checks the database. `/health` on the worker checks the database and Redis. Both services log one JSON object per line.
 
@@ -108,6 +108,7 @@ The app's tables are closed to Supabase's Data API: both browser roles have no p
 | What you see | What to do |
 |---|---|
 | "The background worker is not running" | Check the `worker` service. Waiting jobs start when it is back |
-| "Search is suspended" | The key was rejected or the plan is used up. Fix it, then **Resume** in provider settings |
+| "Tavily is suspended", or Firecrawl or Claude | The key was rejected or the plan is used up. Fix it, then **Resume** in provider settings |
 | A run failed | Open it and choose **Try again**. Finished searches are not repeated |
+| Research says the website asks not to be read | Its robots.txt refuses. Add what you know with **Add evidence** |
 | A run stopped early | A budget was reached. Raise it, or wait for the next day in UAE time |

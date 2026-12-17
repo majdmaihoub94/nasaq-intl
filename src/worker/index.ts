@@ -8,7 +8,9 @@ import { closeQueues } from "@/server/queue/dispatch";
 import { closeProducerRedis, createRedis, recordWorkerHeartbeat } from "@/server/queue/redis";
 import { campaignHandler } from "./handlers/campaign";
 import { importHandler } from "./handlers/import";
-import { purgeExpiredSnippets, startDueCampaigns, sweepJobs } from "./maintenance";
+import { recalculateHandler } from "./handlers/recalculate";
+import { researchHandler } from "./handlers/research";
+import { purgeExpiredText, startDueCampaigns, sweepJobs } from "./maintenance";
 import { processJob } from "./runner";
 
 async function main() {
@@ -16,7 +18,7 @@ async function main() {
   await pingDatabase();
   const redis = createRedis("worker");
   const shutdown = new AbortController();
-  const handlers = { "discovery.campaign": campaignHandler(redis), "discovery.import": importHandler };
+  const handlers = { "discovery.campaign": campaignHandler(redis), "discovery.import": importHandler, "research.company": researchHandler(redis), "scoring.recalculate": recalculateHandler };
 
   const workers = QUEUES.map((name) => {
     const worker = new Worker<{ jobId: string }>(name, (delivery) => processJob(delivery.data.jobId, handlers, shutdown.signal), {
@@ -47,7 +49,7 @@ async function main() {
   const timers = [
     every(15_000, "sweep", sweepJobs),
     every(60_000, "campaigns", () => startDueCampaigns()),
-    every(6 * 60 * 60_000, "retention", purgeExpiredSnippets),
+    every(6 * 60 * 60_000, "retention", purgeExpiredText),
     every(30_000, "heartbeat", () => recordWorkerHeartbeat(redis)),
   ];
 

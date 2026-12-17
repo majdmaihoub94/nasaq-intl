@@ -2,11 +2,14 @@ import { sql, type SqlBool } from "kysely";
 import { z } from "zod";
 import { normaliseEmail, normaliseName, normalisePhone, normaliseUrl } from "@/domain/companies/normalise";
 import { EMIRATES } from "@/domain/geography";
-import { PHASE_1_STAGES, STAGE_LABELS } from "@/domain/labels";
+import { CURRENT_STAGES, STAGE_LABELS } from "@/domain/labels";
+import { intelligenceSchema } from "@/domain/research/advice";
+import { scoreBreakdownSchema } from "@/domain/scoring";
 import { authorise, can, type Actor } from "@/server/auth/permissions";
 import { withUser, type Tx } from "@/server/db/client";
 import { AppError, isUniqueViolation, notFound } from "@/server/errors";
 import { audit, recordActivity } from "@/server/repositories/audit";
+import { rescoreCompany } from "./scoring";
 
 export const PAGE_SIZE = 50;
 
@@ -16,8 +19,13 @@ export const companyFilters = z.object({
   emirate: z.enum([...EMIRATES, "none"]).nullable().catch(null),
   stage: z.enum(Object.keys(STAGE_LABELS) as [keyof typeof STAGE_LABELS]).nullable().catch(null),
   owner: z.union([z.uuid(), z.literal("none"), z.literal("me")]).nullable().catch(null),
-  origin: z.enum(["tavily", "url_import", "csv_import", "manual"]).nullable().catch(null),
-  sort: z.enum(["newest", "oldest", "name", "updated"]).catch("newest"),
+  origin: z.enum(["tavily", "url_import", "csv_import", "manual", "website"]).nullable().catch(null),
+  /** At least this many points. */
+  fit: z.coerce.number().int().min(1).max(100).nullable().catch(null),
+  intent: z.coerce.number().int().min(1).max(100).nullable().catch(null),
+  readiness: z.coerce.number().int().min(1).max(100).nullable().catch(null),
+  research: z.enum(["none", "done", "active", "stale"]).nullable().catch(null),
+  sort: z.enum(["newest", "oldest", "name", "updated", "priority"]).catch("newest"),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 });
 export type CompanyFilters = z.infer<typeof companyFilters>;
@@ -49,10 +57,21 @@ export async function listCompanies(actor: Actor, filters: CompanyFilters) {
       const origin = filters.origin;
       query = query.where((eb) => eb.exists(eb.selectFrom("company_sources as s").select("s.id").whereRef("s.company_id", "=", "c.id").where("s.origin", "=", origin)));
     }
+    const points = { fit: "company_fit", intent: "buying_intent", readiness: "contact_readiness" } as const;
+    for (const key of Object.keys(points) as (keyof typeof points)[]) {
+      const least = filters[key];
+      if (least) query = query.where((eb) => eb.exists(eb.selectFrom("company_scores as cs").select("cs.id").whereRef("cs.company_id", "=", "c.id").where("cs.is_current", "=", true).where(`cs.${points[key]}`, ">=", least)));
+    }
+    if (filters.research === "active") {
+      query = query.where((eb) => eb.exists(eb.selectFrom("company_research_runs as rr").select("rr.id").whereRef("rr.company_id", "=", "c.id").where("rr.status", "in", ["queued", "running"])));
+    } else if (filters.research) query = query.where("c.researched_at", filters.research === "none" ? "is" : "is not", null);
+    if (filters.research === "stale") query = query.where(sql<SqlBool>`c.researched_at < now() - interval '90 days'`);
     const { total } = await query.select((eb) => eb.fn.countAll<number>().as("total")).executeTakeFirstOrThrow();
-    const order = { newest: sql`c.created_at desc`, oldest: sql`c.created_at asc`, name: sql`c.name_normalised asc`, updated: sql`c.updated_at desc` }[filters.sort];
+    const order = { newest: sql`c.created_at desc`, oldest: sql`c.created_at asc`, name: sql`c.name_normalised asc`, updated: sql`c.updated_at desc`, priority: sql`cs.overall_priority desc nulls last` }[filters.sort];
     const rows = await query
       .leftJoin("customer_segments as s", "s.id", "c.segment_id").leftJoin("profiles as p", "p.id", "c.owner_id")
+      .leftJoin("company_scores as cs", (join) => join.onRef("cs.company_id", "=", "c.id").on("cs.is_current", "=", true))
+      .select(["cs.company_fit", "cs.buying_intent", "cs.contact_readiness", "cs.overall_priority", "cs.evidence_coverage"])
       .select(["c.id", "c.name", "c.name_established", "c.canonical_domain", "c.phone", "c.stage", "c.created_at", "c.owner_id", "s.name as segment_name", "p.full_name as owner_name", "p.email as owner_email"])
       .select((eb) => [
         eb.selectFrom("company_locations as l").select(sql<string[] | null>`array_agg(distinct l.emirate::text) filter (where l.emirate is not null)`.as("e")).whereRef("l.company_id", "=", "c.id").as("emirates"),
@@ -75,17 +94,24 @@ export async function getCompany(actor: Actor, id: string) {
     const sources = await tx.selectFrom("company_sources").selectAll().where("organisation_id", "=", org).where("company_id", "=", id).orderBy("retrieved_at", "desc").limit(50).execute();
     const evidence = await tx.selectFrom("company_evidence as e").leftJoin("profiles as p", "p.id", "e.verified_by").selectAll("e")
       .select(["p.full_name as verifier_name", "p.email as verifier_email"])
-      .where("e.organisation_id", "=", org).where("e.company_id", "=", id).orderBy("e.field").orderBy("e.retrieved_at", "desc").limit(200).execute();
+      .where("e.organisation_id", "=", org).where("e.company_id", "=", id).where("e.superseded_at", "is", null).orderBy("e.field").orderBy("e.retrieved_at", "desc").limit(200).execute();
     const activities = await tx.selectFrom("activities as a").leftJoin("profiles as p", "p.id", "a.actor_id")
       .select(["a.id", "a.summary", "a.occurred_at", "p.full_name as actor_name", "p.email as actor_email"])
       .where("a.organisation_id", "=", org).where("a.company_id", "=", id).orderBy("a.occurred_at", "desc").limit(50).execute();
     const duplicates = await duplicateQuery(tx, org).where((eb) => eb.or([eb("d.company_a_id", "=", id), eb("d.company_b_id", "=", id)])).execute();
-    return { company, locations, sources, evidence, activities, duplicates };
+    const scored = await tx.selectFrom("company_scores as cs").innerJoin("scoring_rules as r", "r.id", "cs.scoring_rule_id").selectAll("cs").select("r.version as rule_version")
+      .where("cs.organisation_id", "=", org).where("cs.company_id", "=", id).where("cs.is_current", "=", true).executeTakeFirst();
+    const advised = await tx.selectFrom("company_intelligence").selectAll().where("organisation_id", "=", org).where("company_id", "=", id).orderBy("created_at", "desc").limit(1).executeTakeFirst();
+    return {
+      company, locations, sources, evidence, activities, duplicates,
+      score: scored ? { ...scored, breakdown: scoreBreakdownSchema.parse(scored.breakdown) } : null,
+      intelligence: advised ? { ...advised, content: intelligenceSchema.parse(advised.content) } : null,
+    };
   });
 }
 
 /** Takes the company if this person may change it, with a reason when they may not. */
-async function requireEditable(tx: Tx, actor: Actor, id: string) {
+export async function requireEditable(tx: Tx, actor: Actor, id: string) {
   const company = await tx.selectFrom("companies").selectAll().where("organisation_id", "=", actor.organisationId).where("id", "=", id)
     .where("merged_into_id", "is", null).executeTakeFirst();
   if (!company) throw notFound("The company");
@@ -152,13 +178,19 @@ export async function updateCompany(actor: Actor, id: string, input: z.infer<typ
         confidence: "high" as const, verification: "verified" as const, verified_by: actor.userId, verified_at: new Date(),
       }))).execute();
     }
+    if (segmentChanged) {
+      // How well it fits was judged against the old segment, so that part is unknown again.
+      await tx.updateTable("company_evidence").set({ factor: null, strength: null }).where("organisation_id", "=", actor.organisationId).where("company_id", "=", id)
+        .where("factor", "=", "customer_segment").where("origin", "=", "website").execute();
+    }
+    await rescoreCompany(tx, actor.organisationId, id);
     const fields = [...changed.map(([f]) => f), ...(segmentChanged ? ["segment"] : [])];
     await recordActivity(tx, { organisationId: actor.organisationId, companyId: id, actorId: actor.userId, type: "edited", summary: `Updated ${fields.join(", ")}` });
     await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "company.update", entityType: "company", entityId: id, details: { fields } });
   });
 }
 
-export const stageInput = z.object({ stage: z.enum(PHASE_1_STAGES), reason: blank(300) })
+export const stageInput = z.object({ stage: z.enum(CURRENT_STAGES), reason: blank(300) })
   .refine((v) => v.stage !== "disqualified" || v.reason, { path: ["reason"], message: "Say why this company is not suitable" });
 
 export async function setCompanyStage(actor: Actor, id: string, input: z.infer<typeof stageInput>) {
@@ -241,7 +273,7 @@ export async function dismissDuplicate(actor: Actor, candidateId: string) {
  * Tables that mergeCompanies moves. An integration test fails when a table
  * with a company_id is in neither this list nor the not-yet-written one.
  */
-export const MERGED_TABLES = ["company_identifiers", "company_locations", "company_sources", "company_evidence", "discovery_results", "activities"] as const;
+export const MERGED_TABLES = ["company_identifiers", "company_locations", "company_sources", "company_evidence", "discovery_results", "activities", "company_research_runs", "company_research_pages", "company_scores", "company_intelligence"] as const;
 
 /** Moves everything to the company being kept. The other row stays as a pointer. */
 export async function mergeCompanies(actor: Actor, candidateId: string, keepId: string) {
@@ -257,6 +289,14 @@ export async function mergeCompanies(actor: Actor, candidateId: string, keepId: 
     const keep = companies.find((c) => c.id === keepId);
     const drop = companies.find((c) => c.id === dropId);
     if (!keep || !drop) throw new AppError("conflict", "One of these companies has already been merged.");
+
+    const researching = await tx.selectFrom("company_research_runs").select("id").where("organisation_id", "=", org).where("company_id", "in", [keepId, dropId]).where("status", "in", ["queued", "running"]).executeTakeFirst();
+    if (researching) throw new AppError("conflict", "One of these companies is being researched. Wait for that to finish, then merge them.");
+
+    // Only the kept company has a current score. Its advice is numbered after what is already there.
+    await tx.updateTable("company_scores").set({ is_current: false }).where("organisation_id", "=", org).where("company_id", "=", dropId).where("is_current", "=", true).execute();
+    await sql`update company_intelligence set version = version + (select coalesce(max(version), 0) from company_intelligence where organisation_id = ${org} and company_id in (${keepId}, ${dropId}))
+      where organisation_id = ${org} and company_id = ${dropId}`.execute(tx);
 
     // Drop what the kept company already has, then move the rest.
     await sql`delete from company_identifiers d using company_identifiers k
@@ -280,7 +320,10 @@ export async function mergeCompanies(actor: Actor, candidateId: string, keepId: 
       ...(takeName ? { name: drop.name, name_normalised: drop.name_normalised, name_established: true } : {}),
       canonical_domain: keep.canonical_domain ?? drop.canonical_domain, website_url: keep.website_url ?? drop.website_url, phone: keep.phone ?? drop.phone,
       email: keep.email ?? drop.email, description: keep.description ?? drop.description, segment_id: keep.segment_id ?? drop.segment_id, owner_id: keep.owner_id ?? drop.owner_id,
+      researched_at: sql`greatest(researched_at, (select d.researched_at from companies d where d.id = ${dropId} and d.organisation_id = ${org}))`,
     }).where("organisation_id", "=", org).where("id", "=", keepId).execute();
+
+    await rescoreCompany(tx, org, keepId);
 
     // Other open questions about the dropped company now concern the kept one.
     const others = await tx.selectFrom("company_duplicate_candidates").selectAll().where("organisation_id", "=", org).where("status", "=", "pending").where("id", "<>", candidateId)

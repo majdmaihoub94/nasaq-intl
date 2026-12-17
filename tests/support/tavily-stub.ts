@@ -1,7 +1,7 @@
 /** A local stand-in for Tavily's search endpoint. Tests only: the adapter accepts localhost but the app has no switch to use this. */
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 
-export interface StubRequest { body: Record<string, unknown>; headers: IncomingHttpHeaders }
+export interface StubRequest { path: string; body: Record<string, unknown>; headers: IncomingHttpHeaders }
 export type StubReply = { status?: number; headers?: Record<string, string>; body?: unknown; raw?: string } | "hang";
 
 export async function startTavilyStub(respond: (request: StubRequest, index: number) => StubReply, port = 0) {
@@ -12,7 +12,7 @@ export async function startTavilyStub(respond: (request: StubRequest, index: num
     let text = "";
     req.on("data", (chunk: Buffer) => (text += chunk.toString()));
     req.on("end", () => {
-      const request = { body: JSON.parse(text || "{}") as Record<string, unknown>, headers: req.headers };
+      const request = { path: req.url ?? "/", body: JSON.parse(text || "{}") as Record<string, unknown>, headers: req.headers };
       requests.push(request);
       const reply = handler(request, requests.length - 1);
       if (reply === "hang") return void open.add(res);

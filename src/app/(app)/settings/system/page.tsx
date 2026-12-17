@@ -28,12 +28,13 @@ export default async function SystemPage() {
           <thead><tr><Th>Job</Th><Th>Status</Th><Th className="text-right">Progress</Th><Th className="text-right">Attempts</Th><Th>Started by</Th><Th>Created</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
           <tbody>{jobs.map((j) => {
             // Newest first, so only the latest job of a run can be retried.
-            const isLatest = !j.run_id || !latest.has(j.run_id);
-            if (j.run_id) latest.add(j.run_id);
+            const subject = `${j.type}:${j.idempotency_key}`;
+            const isLatest = !latest.has(subject);
+            latest.add(subject);
             const label = isJobType(j.type) ? JOB_TYPES[j.type].label : j.type;
             return (
               <tr key={j.id}>
-                <Td className="min-w-48">{j.run_id ? <Link href={`/discover/runs/${j.run_id}`} className="font-medium hover:underline">{label}</Link> : label}{j.campaign_name ? <span className="block text-muted-foreground"><bdi>{j.campaign_name}</bdi></span> : null}{j.error_message ? <span className="block max-w-96 text-destructive">{j.error_message}</span> : null}</Td>
+                <Td className="min-w-48">{j.run_id ? <Link href={`/discover/runs/${j.run_id}`} className="font-medium hover:underline">{label}</Link> : j.research_company_id ? <Link href={`/companies/${j.research_company_id}`} className="font-medium hover:underline">{label}</Link> : label}{j.campaign_name ? <span className="block text-muted-foreground"><bdi>{j.campaign_name}</bdi></span> : null}{j.research_company ? <span className="block text-muted-foreground"><bdi>{j.research_company}</bdi></span> : null}{j.error_message ? <span className="block max-w-96 text-destructive">{j.error_message}</span> : null}</Td>
                 <Td><Status value={j.status} label={JOB_STATUS_LABELS[j.status]} /></Td>
                 <Td className="text-right tabular-nums">{j.progress_done} / {j.progress_total}</Td><Td className="text-right tabular-nums">{j.attempts} / {j.max_attempts}</Td>
                 <Td><bdi>{j.creator_email ? personName(j.creator_name, j.creator_email) : "Schedule"}</bdi></Td><Td className="whitespace-nowrap">{formatDateTime(j.created_at)}</Td>
@@ -42,7 +43,7 @@ export default async function SystemPage() {
             );
           })}</tbody>
         </Table></TableWrap>
-      ) : <Empty title="No jobs yet">Campaign runs and imports appear here.</Empty>}
+      ) : <Empty title="No jobs yet">Campaign runs, imports and research appear here.</Empty>}
     </>
   );
 }

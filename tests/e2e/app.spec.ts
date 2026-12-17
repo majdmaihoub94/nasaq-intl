@@ -7,9 +7,16 @@ const signIn = async (page: Page, name: string, password = LOCAL_PASSWORD) => {
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 };
+/** Signs each person in once and reuses the session. The app limits sign-ins for one address to 8 a minute. */
+const sessions = new Map<string, Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>>>();
 const open = async (page: Page, name: string, path: string) => {
-  await signIn(page, name);
-  await page.waitForURL("**/today");
+  const saved = sessions.get(name);
+  if (saved) await page.context().addCookies(saved);
+  else {
+    await signIn(page, name);
+    await page.waitForURL("**/today");
+    sessions.set(name, await page.context().cookies());
+  }
   await page.goto(path);
 };
 
@@ -24,6 +31,9 @@ test.beforeEach(({ page }) => {
 test.afterEach(({ page }) => {
   expect((page as unknown as { problems: string[] }).problems).toEqual([]);
 });
+
+/** Set E2E_SHOTS to a folder to keep pictures of the main screens. */
+const shot = async (page: Page, name: string) => void (process.env.E2E_SHOTS && (await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true })));
 
 test.describe.configure({ mode: "serial" });
 
@@ -126,6 +136,84 @@ test("a salesperson works a company from keyboard to profile", async ({ page }) 
   await expect(page.getByRole("list").getByText("Closed down").or(page.getByText(/: Closed down/)).first()).toBeVisible();
 });
 
+test("a salesperson researches a website and judges what it found", async ({ page }) => {
+  await open(page, "sales", "/companies?q=juniper+sharjah");
+  await expect(page.getByRole("table")).toContainText("Not scored");
+  await page.locator("a[data-row]").first().click();
+  await page.getByRole("button", { name: "Research website" }).click();
+  await expect(page.getByText("9 claims kept, 1 dropped because the page did not back them")).toBeVisible();
+
+  // Advice links to the evidence behind it. Uncited praise and the invention are gone.
+  await expect(page.getByText("Start with Lina Example, the Managing Director.")).toBeVisible();
+  await expect(page.getByText("The largest studio in the UAE.")).toHaveCount(0);
+  await expect(page.getByText("Invented Palace")).toHaveCount(0);
+  await page.getByRole("listitem").filter({ hasText: "Start with Lina Example" }).getByRole("link", { name: /^Evidence/ }).click();
+  await expect(page.locator("tr:target")).toContainText("founded by Lina Example, Managing Director");
+
+  // The page that addressed an AI is reported, and its claim counts for little.
+  await expect(page.getByText("A page contains text aimed at AI tools")).toBeVisible();
+  await expect(page.getByRole("row", { name: /lighting control tender/ })).toContainText("Low");
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
+
+  const fit = page.locator("dl > div").filter({ has: page.getByText("Company fit", { exact: true }) });
+  await page.getByText("How this was worked out").click();
+  await expect(page.getByRole("table", { name: "Company fit" })).toContainText("Unknown");
+  await shot(page, "company");
+  const before = await fit.innerText();
+  const row = page.getByRole("row", { name: /Repeat villa programmes/ });
+  await row.getByRole("button", { name: /Dispute/ }).click();
+  await expect(row).toContainText("Disputed");
+  await expect.poll(() => fit.innerText()).not.toBe(before);
+
+  await page.getByRole("button", { name: "Add evidence" }).click();
+  await page.getByLabel("Details").fill("Asked for a quotation");
+  await page.getByRole("dialog").getByRole("button", { name: "Add evidence" }).click();
+  await expect(page.getByText("Say how you know, or add a web address")).toBeVisible();
+  await page.getByLabel("How you know").fill("Phone call");
+  await page.getByRole("dialog").getByRole("button", { name: "Add evidence" }).click();
+  await expect(page.getByRole("row", { name: /Asked for a quotation/ })).toContainText("Verified");
+
+  // Paying for the same website again needs a decision.
+  await page.getByRole("button", { name: "Research again" }).click();
+  await expect(page.getByRole("heading", { name: "Research this website again?" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto("/today");
+  await expect(page.getByRole("heading", { name: "Highest priority" })).toBeVisible();
+  await shot(page, "today");
+  await page.goto("/companies?fit=40&sort=priority");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+});
+
+test("a manager researches a selection, follows the queue and changes the scoring rules", async ({ page }) => {
+  await open(page, "admin", "/companies");
+  await page.getByLabel("Select all on this page").check();
+  await shot(page, "companies");
+  await page.getByRole("button", { name: "Research", exact: true }).click();
+  await page.getByRole("button", { name: "Start research" }).click();
+  await expect(page.getByText(/Research started for/)).toBeVisible();
+  await expect(page.getByText(/left out/)).toBeVisible();
+  await page.goto("/research");
+  await expect(page.getByRole("row", { name: /Juniper Dubai Studio/ })).toContainText("Failed");
+  await shot(page, "research");
+
+  await page.goto("/settings/scoring");
+  await page.getByLabel("Location").fill("10");
+  await expect(page.getByText("Total must be 100")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save as a new version" })).toBeDisabled();
+  await page.getByLabel("Fits our services").fill("30");
+  await page.getByRole("button", { name: "Save as a new version" }).click();
+  await expect(page.getByRole("row", { name: /In use/ })).toContainText("2");
+  await shot(page, "scoring");
+  await page.goto("/settings/research");
+  await page.getByLabel("Pages to read for each company").fill("4");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved")).toBeVisible();
+  await page.goto("/settings/providers");
+  await expect(page.getByLabel("Daily budget in US cents")).toBeVisible();
+  await shot(page, "providers");
+});
+
 test("a CSV import finds the companies already known and suggests duplicates", async ({ page }) => {
   await open(page, "sales", "/discover/import?type=csv");
   await page.getByLabel("CSV file").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from("Company Name,Website,Phone,Contact Person\nJuniper Dubai Studio,juniperdubaistudio.ae,,A Person\nJuniper Dubai Studio LLC,juniper-dubai.com,,A Person\nمؤسسة المثال,almithal.ae,04 321 0009,A Person\n") });
@@ -162,7 +250,7 @@ test("websites can be pasted in", async ({ page }) => {
 test("settings follow the role", async ({ page }) => {
   await open(page, "sales", "/settings/segments");
   const tabs = page.getByRole("navigation", { name: "Settings" });
-  await expect(tabs.getByRole("link")).toHaveText(["Segments", "Members", "Providers and budgets", "Jobs"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Segments", "Members", "Providers and budgets", "Scoring", "Jobs"]);
   await page.goto("/settings/audit");
   await expect(page.getByText("Only admins can read the audit log")).toBeVisible();
   await page.goto("/settings/providers");
@@ -207,8 +295,8 @@ test("an admin edits a segment, limits and the organisation, and sees it in the 
   await page.reload();
   await expect(page.getByLabel(/English keywords/)).toHaveValue("first keyword\nsecond keyword");
   await page.goto("/settings/providers");
-  await page.getByLabel("Daily budget in credits").fill("999999");
-  await page.getByRole("button", { name: "Save limits" }).click();
+  await page.getByLabel("Daily budget in credits").first().fill("999999");
+  await page.getByRole("button", { name: "Save limits" }).first().click();
   await expect(page.getByText("The daily budget cannot be larger than the monthly budget")).toBeVisible();
   await page.goto("/settings/discovery");
   await page.getByRole("button", { name: "Save settings" }).click();
@@ -222,14 +310,16 @@ test("pages fit a phone", async ({ browser }) => {
   const page = await context.newPage();
   await signIn(page, "admin");
   await page.waitForURL("**/today");
-  for (const path of ["/today", "/companies", "/companies/duplicates", "/discover", "/discover/new", "/discover/import", "/discover/import?type=csv", "/settings/segments", "/settings/members", "/settings/providers", "/settings/system", "/settings/audit", "/settings/discovery"]) {
+  for (const path of ["/today", "/companies", "/companies/duplicates", "/discover", "/discover/new", "/discover/import", "/discover/import?type=csv", "/settings/segments", "/settings/members", "/settings/providers", "/settings/system", "/settings/audit", "/settings/discovery", "/settings/research", "/settings/scoring", "/research"]) {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBeLessThanOrEqual(0);
   }
   await page.goto("/companies");
+  await shot(page, "phone-companies");
   await page.getByRole("link", { name: /Juniper Sharjah/ }).click();
   await expect(page.getByRole("heading", { name: /Juniper Sharjah/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await shot(page, "phone-company");
   await context.close();
 });
 

@@ -1,7 +1,7 @@
 import { DEFAULT_EXCLUDED_DOMAINS } from "@/domain/discovery/relevance";
 import { INITIAL_COVERAGE } from "@/domain/geography";
 import { PROVIDER_DEFAULTS } from "@/domain/providers/defaults";
-import { DEFAULT_SCORING_RULES } from "@/domain/scoring-defaults";
+import { DEFAULT_SCORING_RULES } from "@/domain/scoring";
 import { DEFAULT_SEGMENTS } from "@/domain/segments/defaults";
 import type { Tx } from "@/server/db/client";
 import { audit } from "@/server/repositories/audit";
@@ -29,11 +29,13 @@ export async function createOrganisation(tx: Tx, input: { name: string; admin: {
       }))));
     await tx.insertInto("segment_keywords").values(rows).execute();
   }
-  const limits = PROVIDER_DEFAULTS.tavily;
-  await tx.insertInto("provider_configurations").values({
-    organisation_id: organisationId, provider: "tavily", daily_credit_budget: limits.dailyCreditBudget,
-    monthly_credit_budget: limits.monthlyCreditBudget, unit_cost_usd: limits.unitCostUsd, requests_per_minute: limits.requestsPerMinute,
-  }).execute();
+  await tx.insertInto("provider_configurations").values((Object.keys(PROVIDER_DEFAULTS) as (keyof typeof PROVIDER_DEFAULTS)[]).map((provider) => {
+    const limits = PROVIDER_DEFAULTS[provider];
+    return {
+      organisation_id: organisationId, provider, daily_credit_budget: limits.dailyCreditBudget,
+      monthly_credit_budget: limits.monthlyCreditBudget, unit_cost_usd: limits.unitCostUsd, requests_per_minute: limits.requestsPerMinute,
+    };
+  })).execute();
   await tx.insertInto("scoring_rules").values({ organisation_id: organisationId, version: 1, rules: JSON.stringify(DEFAULT_SCORING_RULES), is_active: true }).execute();
   await audit(tx, { organisationId, actorId: input.admin.userId, action: "organisation.create", entityType: "organisation", entityId: organisationId });
   return organisationId;

@@ -14,10 +14,11 @@ type Props = Omit<React.ComponentProps<typeof Button>, "onClick"> & {
   confirm?: { title: string; body: React.ReactNode; button: string };
   /** Runs when the server asks for confirmation, such as repeating a paid search. */
   onConfirmRequired?: () => Promise<ActionResult<unknown>>;
+  confirmRequiredTitle?: string;
   confirmRequiredButton?: string;
 };
 
-export function ActionButton({ action, success, confirm, onConfirmRequired, confirmRequiredButton, children, ...props }: Props) {
+export function ActionButton({ action, success, confirm, onConfirmRequired, confirmRequiredTitle, confirmRequiredButton, children, ...props }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [prompt, setPrompt] = useState<{ title: string; body: React.ReactNode; button: string; run: Props["action"] } | null>(null);
@@ -32,7 +33,7 @@ export function ActionButton({ action, success, confirm, onConfirmRequired, conf
     }
     if (!result.ok) {
       if (result.code === "confirm" && onConfirmRequired) {
-        setPrompt({ title: "Run the same searches again?", body: result.error, button: confirmRequiredButton ?? "Continue", run: onConfirmRequired });
+        setPrompt({ title: confirmRequiredTitle ?? "Run the same searches again?", body: result.error, button: confirmRequiredButton ?? "Continue", run: onConfirmRequired });
       } else {
         setPrompt(null);
         toast.error(result.error);

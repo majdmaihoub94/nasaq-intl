@@ -11,6 +11,9 @@ flowchart LR
   R --> K[Worker: Node.js]
   K -->|owner connection, org filter in code| P
   K -->|HTTPS, metered| T[Tavily]
+  K -->|HTTPS, metered| F[Firecrawl]
+  K -->|HTTPS, metered| C[Claude]
+  K -->|robots.txt only, public addresses only| S[Company websites]
 ```
 
 ## Layers
@@ -23,9 +26,9 @@ flowchart LR
 | Providers | `src/server/providers` | domain | One adapter per external API behind a common interface |
 | Queue | `src/server/queue` | db | Durable jobs, dispatch, rate limiting |
 | Worker | `src/worker` | services, repositories, providers | Job handlers and scheduling |
-| Domain | `src/domain` | nothing outside domain | Pure rules: normalisation, deduplication, query planning, relevance, cost |
+| Domain | `src/domain` | nothing outside domain | Pure rules: normalisation, deduplication, query planning, relevance, cost, claim checking, scoring |
 
-AI intelligence, lead qualification, sales workflow and analytics arrive in later phases as further modules in `domain` and `services`. They do not need new processes.
+Sales workflow and analytics arrive in later phases as further modules in `domain` and `services`. They do not need new processes.
 
 ## Decisions
 
@@ -55,8 +58,24 @@ URL imports, CSV imports and provider searches all produce `discovery_results` a
 ### 8. Names are claims, not facts
 A name taken from a search result's page title is stored as unverified evidence with its source URL and date. When no name can be established the company shows its domain and is marked "name not established".
 
-### 9. No company websites are fetched in Phase 1
-Website research, with its SSRF and robots.txt handling, belongs to Phase 2. Phase 1 stores and links URLs without requesting them.
+### 9. Firecrawl reads pages, we read only robots.txt
+Pages are fetched by Firecrawl, outside our network. The worker requests one thing itself, `robots.txt`, because Firecrawl does not document that it honours it for single pages. That request (`src/server/providers/web/safe-fetch.ts`) resolves the name first, refuses private and reserved addresses, connects to the address it checked, and repeats the check on every redirect. A page that lands on another domain is discarded.
+
+### 10. A model may quote, not decide
+Website text is untrusted, and no filter reliably finds every injected instruction. So the design limits what a fooled model could do:
+
+- It has no tools. Page text arrives as data in a tool result, never in the instructions.
+- It returns a fixed structure. Each claim carries a quote, and code drops the claim if the quote is not in that page's text, or if a phone or email is not in the quote.
+- Claims from a page with text aimed at AI tools are kept at low confidence, count at most half, and never fill in the company record. The profile says so.
+- Advice may cite only evidence numbers it was given. Statements without a citation are dropped.
+
+This does not prove a claim is true. A website can lie about itself, so claims stay "not verified" until a person checks them.
+
+### 11. Scores come from rules, not from a model
+`src/domain/scoring.ts` is a pure function of current evidence and a versioned rule set. Each score stores its rule version and the evidence behind every point. Unknown and confirmed negative both give no points, but they are shown differently and only unknown lowers coverage. Disputed evidence is ignored. A new rule version recalculates every score in the background.
+
+### 12. New research replaces old claims, not people's judgement
+Claims from the previous research are marked superseded, not deleted. A claim that comes back keeps its verified or disputed status. Evidence entered by a person is never replaced.
 
 ## Request and job flow for a campaign
 
@@ -80,6 +99,15 @@ sequenceDiagram
   K->>D: Ingest results, deduplicate, finish run
   U->>W: Page polls progress
 ```
+
+## Research flow
+
+1. Check the Claude budget, then `robots.txt`.
+2. Ask Firecrawl for the site's links (1 credit) and choose pages by usefulness, up to the limit in Settings.
+3. Read each page (1 credit). Each page commits on its own, so a retry does not buy it twice.
+4. Claude extracts claims. Code checks them, stores evidence and deletes the page text in one transaction.
+5. Recalculate the score.
+6. Claude writes the advice from the stored evidence only. If this step fails, the evidence and score remain and the research ends as partial.
 
 ## Failure handling
 

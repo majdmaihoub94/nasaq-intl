@@ -9,6 +9,7 @@ import { getProvider } from "@/server/providers/discovery/registry";
 import type { DiscoveryItem } from "@/server/providers/discovery/types";
 import { takeRateSlot } from "@/server/queue/redis";
 import { BUDGET_STOPS, reserveUsage, settleUsage, suspendProvider } from "@/server/repositories/usage";
+import { createResearchRun, unlessRefused } from "@/server/services/research";
 import { acceptResult, campaignRunConfigSchema } from "@/server/services/runs";
 import type { JobHandler } from "../runner";
 import { finishRun, loadRun } from "./run-state";
@@ -27,6 +28,8 @@ async function storeResults(tx: Tx, run: Run, queryId: string, items: DiscoveryI
   const config = campaignRunConfigSchema.parse(run.config);
   const organisationId = run.organisation_id;
   let found = await foundSoFar(tx, run);
+  const research = await tx.selectFrom("organisations").select(["research_auto", "research_auto_min_relevance"]).where("id", "=", organisationId).executeTakeFirstOrThrow();
+  const autoFrom = research.research_auto ? research.research_auto_min_relevance : null;
   const { last } = await tx.selectFrom("discovery_results").select(sql<number>`coalesce(max(position), -1)`.as("last"))
     .where("organisation_id", "=", organisationId).where("run_id", "=", run.id).executeTakeFirstOrThrow();
   let position = last;
@@ -68,7 +71,14 @@ async function storeResults(tx: Tx, run: Run, queryId: string, items: DiscoveryI
       .returningAll().executeTakeFirst();
     if (!row) continue;
     position = Math.max(position, row.position);
-    if (decision === "accepted") await acceptResult(tx, { organisationId, actorId: null, canAssign: true }, run, row);
+    if (decision === "accepted") {
+      const { companyId, isNew } = await acceptResult(tx, { organisationId, actorId: null, canAssign: true }, run, row);
+      // Costs money, so it is off until an administrator allows it. The sweep dispatches the job.
+      if (autoFrom !== null && isNew && (row.relevance_score ?? 0) >= autoFrom) {
+        const outcome = await unlessRefused(tx, () => createResearchRun(tx, { organisationId, companyId, requestedBy: null, trigger: "automatic", force: false }));
+        if ("refused" in outcome) log.warn("Automatic research was skipped", { runId: run.id, companyId, reason: outcome.refused });
+      }
+    }
     if (decision !== "rejected") found = await foundSoFar(tx, run);
   }
 }

@@ -21,14 +21,25 @@ const schema = z
     TAVILY_PROJECT: optional,
     /** Points the adapter at a local stub. Accepted for localhost only. */
     TAVILY_API_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().default("https://api.tavily.com")),
+    FIRECRAWL_API_KEY: optional,
+    FIRECRAWL_API_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().default("https://api.firecrawl.dev")),
+    ANTHROPIC_API_KEY: optional,
+    ANTHROPIC_API_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().default("https://api.anthropic.com")),
+    /** Answers robots.txt requests in tests, where the example websites do not exist. Accepted for localhost only. */
+    ROBOTS_TEST_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
     PORT: z.coerce.number().int().default(3001),
   })
   .superRefine((env, ctx) => {
-    const url = new URL(env.TAVILY_API_URL);
-    const official = url.protocol === "https:" && url.hostname === "api.tavily.com";
-    if (!official && !["localhost", "127.0.0.1"].includes(url.hostname)) {
-      ctx.addIssue({ code: "custom", path: ["TAVILY_API_URL"], message: "Must be api.tavily.com, or localhost for tests" });
+    const hosts = { TAVILY_API_URL: "api.tavily.com", FIRECRAWL_API_URL: "api.firecrawl.dev", ANTHROPIC_API_URL: "api.anthropic.com", ROBOTS_TEST_URL: null } as const;
+    for (const name of Object.keys(hosts) as (keyof typeof hosts)[]) {
+      const value = env[name];
+      if (!value) continue;
+      const url = new URL(value);
+      const official = url.protocol === "https:" && url.hostname === hosts[name];
+      if (!official && !["localhost", "127.0.0.1"].includes(url.hostname)) {
+        ctx.addIssue({ code: "custom", path: [name], message: `Must be ${hosts[name] ? `${hosts[name]}, or ` : ""}localhost for tests` });
+      }
     }
   });
 

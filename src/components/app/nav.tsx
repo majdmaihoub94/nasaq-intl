@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, CalendarCheck, Search, Settings } from "lucide-react";
+import { Building2, CalendarCheck, FileSearch, Search, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
@@ -10,13 +10,14 @@ const ITEMS = [
   { href: "/today", label: "Today", icon: CalendarCheck },
   { href: "/discover", label: "Discover", icon: Search },
   { href: "/companies", label: "Companies", icon: Building2 },
+  { href: "/research", label: "Research", icon: FileSearch },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function Nav({ placement }: { placement: "side" | "bottom" }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className={placement === "side" ? "grid gap-0.5" : "grid grid-cols-4"}>
+    <nav aria-label="Main" className={placement === "side" ? "grid gap-0.5" : "grid grid-cols-5"}>
       {ITEMS.map(({ href, label, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (

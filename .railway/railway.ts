@@ -17,6 +17,8 @@ export default defineRailway(() => {
     DATABASE_SSL: "no-verify",
     REDIS_URL: cache.env.REDIS_URL,
     TAVILY_API_KEY: preserve(),
+    FIRECRAWL_API_KEY: preserve(),
+    ANTHROPIC_API_KEY: preserve(),
   };
   const web = service("web", {
     source,

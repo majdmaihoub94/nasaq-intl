@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { assignCompaniesAction } from "@/app/actions/companies";
+import { researchCompaniesAction } from "@/app/actions/research";
+import { ActionButton } from "@/components/app/action-button";
 import { CompanyName, Status, Table, TableWrap, Td, Th } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -12,9 +14,10 @@ import { count } from "@/lib/format";
 export interface CompanyRow {
   id: string; name: string; established: boolean; domain: string | null; segment: string | null; emirates: string;
   stage: string; stageLabel: string; owner: string | null; sources: string; added: string; duplicate: boolean;
+  score: { fit: number; intent: number; readiness: number; priority: number; coverage: number } | null;
 }
 
-export function CompanyTable({ rows, members, canAssign }: { rows: CompanyRow[]; members: { id: string; name: string }[]; canAssign: boolean }) {
+export function CompanyTable({ rows, members, canAssign, canResearch }: { rows: CompanyRow[]; members: { id: string; name: string }[]; canAssign: boolean; canResearch: boolean }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [owner, setOwner] = useState("");
   const [pending, start] = useTransition();
@@ -36,6 +39,17 @@ export function CompanyTable({ rows, members, canAssign }: { rows: CompanyRow[];
     setPicked(new Set());
     setOwner("");
   });
+
+  const research = async () => {
+    const result = await researchCompaniesAction(selected);
+    if (result.ok) {
+      const { started, skipped, reason } = result.data;
+      if (started) toast.success(`Research started for ${count(started, "company", "companies")}`);
+      if (skipped) toast.warning(`${count(skipped, "company", "companies")} left out. ${reason ?? ""}`);
+      setPicked(new Set());
+    }
+    return result;
+  };
 
   /** j and k or the arrow keys move between rows, x selects, Enter opens. */
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -63,6 +77,12 @@ export function CompanyTable({ rows, members, canAssign }: { rows: CompanyRow[];
             {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </NativeSelect>
           <Button disabled={!owner || pending} onClick={assign}>{pending ? "Assigning…" : "Assign"}</Button>
+          {canResearch ? (
+            <ActionButton variant="outline" disabled={selected.length > 50} action={research}
+              confirm={{ title: `Research ${count(selected.length, "company", "companies")}?`, body: "Each website is read with Firecrawl and analysed with Claude, which uses both budgets. Companies without a website, and those researched in the last 30 days, are left out.", button: "Start research" }}>
+              {selected.length > 50 ? "Research (50 at most)" : "Research"}
+            </ActionButton>
+          ) : null}
           <Button variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
         </div>
       ) : null}
@@ -74,7 +94,7 @@ export function CompanyTable({ rows, members, canAssign }: { rows: CompanyRow[];
             <Link href={`/companies/${r.id}`} className={canAssign ? "min-w-0 flex-1 py-2.5 pr-3" : "min-w-0 flex-1 px-3 py-2.5"}>
               <span className="block font-medium break-words"><CompanyName name={r.name} established={r.established} /></span>
               <span className="block truncate text-muted-foreground">{[r.segment, r.emirates].filter(Boolean).join(" · ") || r.domain || "No details yet"}</span>
-              <span className="mt-1 flex flex-wrap justify-between gap-x-3"><Status value={r.stage} label={r.stageLabel} /><span className="text-muted-foreground">{r.owner ?? "Unassigned"}</span></span>
+              <span className="mt-1 flex flex-wrap justify-between gap-x-3"><Status value={r.stage} label={r.stageLabel} />{r.score ? <span className="tabular-nums">Priority {r.score.priority}</span> : null}<span className="text-muted-foreground">{r.owner ?? "Unassigned"}</span></span>
             </Link>
           </li>
         ))}
@@ -87,7 +107,7 @@ export function CompanyTable({ rows, members, canAssign }: { rows: CompanyRow[];
               {canAssign ? <Th className="w-9 pr-0"><input type="checkbox" aria-label="Select all on this page" className="block size-4 accent-primary" checked={selected.length === rows.length}
                 ref={(el) => { if (el) el.indeterminate = selected.length > 0 && selected.length < rows.length; }}
                 onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></Th> : null}
-              <Th>Company</Th><Th>Segment</Th><Th>Emirate</Th><Th>Status</Th><Th>Salesperson</Th><Th>Source</Th><Th>Added</Th>
+              <Th>Company</Th><Th className="text-right">Priority</Th><Th className="text-right">Fit</Th><Th className="text-right">Intent</Th><Th className="text-right">Contact</Th><Th>Segment</Th><Th>Emirate</Th><Th>Status</Th><Th>Salesperson</Th><Th>Added</Th>
             </tr></thead>
             <tbody ref={body} onKeyDown={onKeyDown}>
               {rows.map((r) => (
@@ -98,12 +118,17 @@ export function CompanyTable({ rows, members, canAssign }: { rows: CompanyRow[];
                     {r.domain && r.domain !== r.name ? <span className="block truncate text-muted-foreground">{r.domain}</span> : null}
                     {r.duplicate ? <span className="block text-warning">Possible duplicate</span> : null}
                   </Td>
+                  {r.score ? (
+                    <>
+                      <Td className="text-right tabular-nums"><span className="font-medium">{r.score.priority}</span><span className="block whitespace-nowrap text-muted-foreground">{r.score.coverage}% known</span></Td>
+                      <Td className="text-right tabular-nums">{r.score.fit}</Td><Td className="text-right tabular-nums">{r.score.intent}</Td><Td className="text-right tabular-nums">{r.score.readiness}</Td>
+                    </>
+                  ) : <Td colSpan={4} className="text-right whitespace-nowrap text-muted-foreground">Not scored</Td>}
                   <Td className="max-w-52">{r.segment ?? <span className="text-muted-foreground">None</span>}</Td>
                   <Td>{r.emirates || <span className="text-muted-foreground">Unknown</span>}</Td>
                   <Td><Status value={r.stage} label={r.stageLabel} /></Td>
                   <Td><bdi>{r.owner ?? <span className="text-muted-foreground">Unassigned</span>}</bdi></Td>
-                  <Td className="text-muted-foreground">{r.sources}</Td>
-                  <Td className="whitespace-nowrap text-muted-foreground">{r.added}</Td>
+                  <Td className="text-muted-foreground"><span className="whitespace-nowrap">{r.added}</span><span className="block">{r.sources}</span></Td>
                 </tr>
               ))}
             </tbody>

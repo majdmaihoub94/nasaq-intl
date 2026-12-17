@@ -3,8 +3,9 @@ import { z } from "zod";
 import { authorise, can, type Actor } from "@/server/auth/permissions";
 import { findOrInviteUser, invitationProblem } from "@/server/auth/admin";
 import { withSystem, withUser } from "@/server/db/client";
+import type { DiscoveryProvider } from "@/server/db/types";
 import { AppError, notFound } from "@/server/errors";
-import { listProviders } from "@/server/providers/discovery/registry";
+import { listProviders } from "@/server/providers/registry";
 import { workerState } from "@/server/queue/redis";
 import { audit } from "@/server/repositories/audit";
 import { providerSpend } from "@/server/repositories/usage";
@@ -77,6 +78,8 @@ export async function listProviderStatus(actor: Actor) {
 
 export async function listUsage(actor: Actor) {
   return withUser(actor, (tx) => tx.selectFrom("provider_usage as u").leftJoin("discovery_campaigns as c", "c.id", "u.campaign_id")
+    .leftJoin("company_research_runs as rr", "rr.id", "u.research_run_id").leftJoin("companies as rc", "rc.id", "rr.company_id")
+    .select(["rc.id as research_company_id", "rc.name as research_company", "u.input_tokens", "u.output_tokens"])
     .select(["u.id", "u.provider", "u.operation", "u.status", "u.estimated_credits", "u.actual_credits", "u.counted_credits", "u.unit_cost_usd", "u.http_status", "u.error_code", "u.duration_ms", "u.created_at", "u.run_id", "c.name as campaign_name"])
     .where("u.organisation_id", "=", actor.organisationId).orderBy("u.created_at", "desc").limit(50).execute());
 }
@@ -89,7 +92,7 @@ export const providerInput = z.object({
   requestsPerMinute: z.coerce.number().int().min(1).max(5000),
 }).refine((v) => v.dailyCreditBudget <= v.monthlyCreditBudget, { path: ["dailyCreditBudget"], message: "The daily budget cannot be larger than the monthly budget" });
 
-export async function saveProvider(actor: Actor, provider: "tavily", input: z.infer<typeof providerInput>) {
+export async function saveProvider(actor: Actor, provider: DiscoveryProvider, input: z.infer<typeof providerInput>) {
   authorise(actor, "providers.manage");
   await withUser(actor, async (tx) => {
     const values = {
@@ -102,7 +105,7 @@ export async function saveProvider(actor: Actor, provider: "tavily", input: z.in
   });
 }
 
-export async function resumeProvider(actor: Actor, provider: "tavily") {
+export async function resumeProvider(actor: Actor, provider: DiscoveryProvider) {
   authorise(actor, "providers.manage");
   await withUser(actor, async (tx) => {
     await tx.updateTable("provider_configurations").set({ suspended_at: null, suspended_reason: null, updated_by: actor.userId })
@@ -115,7 +118,8 @@ export async function systemStatus(actor: Actor) {
   const worker = await workerState();
   const jobs = await withUser(actor, (tx) => tx.selectFrom("background_jobs as j").leftJoin("profiles as p", "p.id", "j.created_by")
     .leftJoin("discovery_runs as r", "r.id", "j.run_id").leftJoin("discovery_campaigns as c", "c.id", "r.campaign_id")
-    .selectAll("j").select(["p.full_name as creator_name", "p.email as creator_email", "c.name as campaign_name"])
+    .leftJoin("company_research_runs as rr", "rr.id", "j.research_run_id").leftJoin("companies as rc", "rc.id", "rr.company_id")
+    .selectAll("j").select(["p.full_name as creator_name", "p.email as creator_email", "c.name as campaign_name", "rc.id as research_company_id", "rc.name as research_company"])
     .where("j.organisation_id", "=", actor.organisationId).orderBy("j.created_at", "desc").limit(50).execute());
   return { worker, jobs };
 }
@@ -140,6 +144,18 @@ export async function getToday(actor: Actor) {
     const unassigned = await ranked(companies.where("c.owner_id", "is", null) as typeof companies);
     const count = async (owner: string | null) => (await tx.selectFrom("companies").select((eb) => eb.fn.countAll<number>().as("n")).where("organisation_id", "=", org)
       .where("merged_into_id", "is", null).where("stage", "=", "discovered").where("owner_id", owner ? "=" : "is", owner).executeTakeFirstOrThrow()).n;
+    // Scored companies this person can act on, best first.
+    const priority = await tx.selectFrom("company_scores as cs").innerJoin("companies as c", "c.id", "cs.company_id").leftJoin("customer_segments as s", "s.id", "c.segment_id")
+      .select(["c.id", "c.name", "c.name_established", "c.canonical_domain", "c.owner_id", "c.stage", "s.name as segment_name", "cs.company_fit", "cs.buying_intent", "cs.overall_priority"])
+      .where("cs.organisation_id", "=", org).where("cs.is_current", "=", true).where("cs.overall_priority", ">", 0).where("c.merged_into_id", "is", null)
+      .where("c.stage", "in", ["discovered", "research_pending", "qualified"]).where((eb) => eb.or([eb("c.owner_id", "=", actor.userId), eb("c.owner_id", "is", null)]))
+      .orderBy("cs.overall_priority", "desc").orderBy("c.id").limit(8).execute();
+    const failedResearch = await tx.selectFrom("company_research_runs as r").innerJoin("companies as c", "c.id", "r.company_id")
+      .select(["r.id", "r.company_id", "r.status", "r.error_message", "c.name"]).where("r.organisation_id", "=", org).where("r.status", "in", ["failed", "partial"])
+      .where("r.created_at", ">", sql<Date>`now() - interval '7 days'`)
+      // Only while it is still the latest word on that company.
+      .where((eb) => eb.not(eb.exists(eb.selectFrom("company_research_runs as n").select("n.id").whereRef("n.company_id", "=", "r.company_id").whereRef("n.created_at", ">", "r.created_at"))))
+      .where("r.requested_by", "=", actor.userId).orderBy("r.created_at", "desc").limit(5).execute();
     const review = await tx.selectFrom("discovery_results as d").innerJoin("discovery_runs as r", "r.id", "d.run_id").leftJoin("discovery_campaigns as c", "c.id", "r.campaign_id")
       .select((eb) => ["r.id as run_id", "c.name as campaign_name", "r.created_at", eb.fn.countAll<number>().as("count")])
       .where("d.organisation_id", "=", org).where("d.decision", "=", "needs_review").groupBy(["r.id", "c.name", "r.created_at"]).orderBy("r.created_at", "desc").limit(5).execute();
@@ -152,8 +168,8 @@ export async function getToday(actor: Actor) {
     const providers = await tx.selectFrom("provider_configurations").select(["provider", "suspended_reason"]).where("organisation_id", "=", org).where("suspended_at", "is not", null).execute();
     const { n: total } = await tx.selectFrom("companies").select((eb) => eb.fn.countAll<number>().as("n")).where("organisation_id", "=", org).executeTakeFirstOrThrow();
     return {
-      worker, mine, unassigned, mineCount: await count(actor.userId), unassignedCount: await count(null), review, duplicates, failed, suspended: providers, isEmpty: total === 0,
-      configurationProblems: listProviders().flatMap((p) => p.configurationProblem() ?? []),
+      worker, priority, failedResearch, mine, unassigned, mineCount: await count(actor.userId), unassignedCount: await count(null), review, duplicates, failed, suspended: providers, isEmpty: total === 0,
+      configurationProblems: listProviders().flatMap((p) => { const problem = p.configurationProblem(); return problem ? [{ provider: p.id, problem }] : []; }),
     };
   });
 }

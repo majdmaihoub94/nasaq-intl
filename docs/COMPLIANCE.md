@@ -20,6 +20,14 @@ A contact detail being public does not mean it may be used for marketing.
 - Clears third-party snippets after the retention period.
 - Lets an administrator permanently delete a company and everything attached to it.
 
+## What Phase 2 does
+
+- Reads a company website only if its `robots.txt` allows it, a few pages at a time. It does not read a site's terms of use, so a site that forbids automated reading only in its terms must be left out by a person.
+- **Stores some personal data:** the names and job titles of people whom a company names on its own website, and any the team enters. They are evidence about the company, with their source, and nothing is sent to them. Deleting the company deletes them.
+- Sends page text and evidence to Firecrawl and Anthropic, which process it outside the UAE. **Open question:** whether PDPL transfer rules need anything further for this.
+- Deletes page text once evidence has been extracted.
+- Marks nothing as verified by itself. Only a person can.
+
 ## Required before Phase 3 goes live
 
 Counsel's answers to the open questions, a lawful-basis field on contacts, suppression checks in the sending path, calling-hours checks, and a personal data access and deletion procedure.
