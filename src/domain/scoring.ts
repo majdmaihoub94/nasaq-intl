@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DECISION_ROLE } from "./contacts";
 import type { Emirate } from "./geography";
 
 /** Version 1 of the scoring rules. Stored at setup. */
@@ -37,10 +38,15 @@ export interface ScoredEvidence {
   statedOn: string | null;
   retrievedOn: string;
 }
+/** What the company's contacts and outreach say about reaching it. Ids are contact or outreach ids. */
+export interface ContactSignal { id: string; decisionMaker: boolean; roleConfirmed: boolean; emailVerified: boolean; phone: boolean; permitted: boolean }
 export interface ScoringInput {
   evidence: ScoredEvidence[];
   coverage: readonly Emirate[];
   phone: boolean;
+  contacts?: ContactSignal[];
+  /** Outreach records in which the company answered. */
+  replies?: string[];
 }
 
 export type FactorState = "supported" | "partial" | "against" | "conflicting" | "unknown";
@@ -61,7 +67,6 @@ const ACTIVITY_MAX_MONTHS = 12;
 const STAGE_SUITABILITY: Record<string, number> = {
   concept: 0.5, architecture: 1, interior_design: 1, technical_specification: 1, mep_design: 1, procurement: 1, construction: 0.5, finishing: 0.5, handover: 0, completed: 0,
 };
-const DECISION_ROLE = /\b(?:owner|founder|ceo|coo|cto|md|chief|managing|director|partner|principal|head|president|general manager|(?:project|design|procurement|development|technical|facilities|operations) manager)\b|مدير|رئيس|مؤسس/iu;
 
 const monthsBetween = (from: string, to: string) => {
   const [a, b] = [new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`)];
@@ -125,16 +130,24 @@ export function calculateScore(input: ScoringInput, rules: ScoringRules): Score 
 
   const people = usable.filter((e) => e.field === "person" && DECISION_ROLE.test(e.value));
   const emails = usable.filter((e) => e.field === "email");
-  const item = (key: string, rows: ScoredEvidence[], yes: boolean): ReadinessResult => ({ key, state: yes ? "yes" : "unknown", evidence: rows.map((r) => r.id) });
+  const contacts = [...(input.contacts ?? [])].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const replies = [...(input.replies ?? [])].sort();
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+  const item = (key: string, evidence: string[], yes: boolean): ReadinessResult => ({ key, state: yes ? "yes" : "unknown", evidence });
   const checked = (rows: ScoredEvidence[]) => rows.filter((r) => r.verification === "verified");
+  const deciders = contacts.filter((c) => c.decisionMaker);
+  const confirmed = contacts.filter((c) => c.decisionMaker && c.roleConfirmed);
+  const mailable = contacts.filter((c) => c.emailVerified);
+  const callable = contacts.filter((c) => c.phone);
+  const permitted = contacts.filter((c) => c.permitted);
   const readiness = [
-    item("decision_maker", people, people.length > 0),
-    item("role_verified", checked(people), checked(people).length > 0),
-    item("email_verified", checked(emails), checked(emails).length > 0),
-    item("phone_available", usable.filter((e) => e.field === "phone"), input.phone),
-    // Recorded with contacts and outreach, which come later. Unknown, not absent.
-    item("existing_relationship", [], false),
-    item("permitted_channel", [], false),
+    item("decision_maker", [...ids(people), ...ids(deciders)], people.length + deciders.length > 0),
+    item("role_verified", [...ids(checked(people)), ...ids(confirmed)], checked(people).length + confirmed.length > 0),
+    item("email_verified", [...ids(checked(emails)), ...ids(mailable)], checked(emails).length + mailable.length > 0),
+    item("phone_available", [...ids(usable.filter((e) => e.field === "phone")), ...ids(callable)], input.phone || callable.length > 0),
+    // Unknown, not absent, until someone records a reply.
+    item("existing_relationship", replies, replies.length > 0),
+    item("permitted_channel", ids(permitted), permitted.length > 0),
   ];
 
   const sum = (rows: FactorResult[]) => Math.round(rows.reduce((a, r) => a + r.points, 0));

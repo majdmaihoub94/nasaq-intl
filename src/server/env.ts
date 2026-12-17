@@ -25,13 +25,18 @@ const schema = z
     FIRECRAWL_API_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().default("https://api.firecrawl.dev")),
     ANTHROPIC_API_KEY: optional,
     ANTHROPIC_API_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().default("https://api.anthropic.com")),
+    /** Contact search and email verification. Each is optional. */
+    APOLLO_API_KEY: optional,
+    APOLLO_API_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().default("https://api.apollo.io")),
+    HUNTER_API_KEY: optional,
+    HUNTER_API_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().default("https://api.hunter.io")),
     /** Answers robots.txt requests in tests, where the example websites do not exist. Accepted for localhost only. */
     ROBOTS_TEST_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
     PORT: z.coerce.number().int().default(3001),
   })
   .superRefine((env, ctx) => {
-    const hosts = { TAVILY_API_URL: "api.tavily.com", FIRECRAWL_API_URL: "api.firecrawl.dev", ANTHROPIC_API_URL: "api.anthropic.com", ROBOTS_TEST_URL: null } as const;
+    const hosts = { TAVILY_API_URL: "api.tavily.com", FIRECRAWL_API_URL: "api.firecrawl.dev", ANTHROPIC_API_URL: "api.anthropic.com", APOLLO_API_URL: "api.apollo.io", HUNTER_API_URL: "api.hunter.io", ROBOTS_TEST_URL: null } as const;
     for (const name of Object.keys(hosts) as (keyof typeof hosts)[]) {
       const value = env[name];
       if (!value) continue;

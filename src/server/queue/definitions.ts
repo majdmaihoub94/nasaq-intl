@@ -6,11 +6,14 @@ export const JOB_TYPES = {
   "discovery.import": { label: "Import", queue: "imports", maxAttempts: 4, payload: z.object({ runId: z.uuid() }) },
   "research.company": { label: "Company research", queue: "research", maxAttempts: 4, payload: z.object({ runId: z.uuid() }) },
   "scoring.recalculate": { label: "Score recalculation", queue: "research", maxAttempts: 4, payload: z.object({}) },
+  "contacts.search": { label: "Contact search", queue: "sales", maxAttempts: 4, payload: z.object({ runId: z.uuid() }) },
+  "contacts.verify": { label: "Email check", queue: "sales", maxAttempts: 4, payload: z.object({ contactId: z.uuid() }) },
+  "outreach.write": { label: "Message draft", queue: "sales", maxAttempts: 3, payload: z.object({ draftId: z.uuid() }) },
 } as const;
 
 export type JobType = keyof typeof JOB_TYPES;
 export type QueueName = (typeof JOB_TYPES)[JobType]["queue"];
-export const QUEUES: QueueName[] = ["discovery", "imports", "research"];
+export const QUEUES: QueueName[] = ["discovery", "imports", "research", "sales"];
 
 export const isJobType = (value: string): value is JobType => Object.hasOwn(JOB_TYPES, value);
 

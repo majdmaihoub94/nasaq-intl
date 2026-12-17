@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { EMIRATE_NAMES, EMIRATES, type Emirate } from "@/domain/geography";
-import { ORIGIN_LABELS, CURRENT_STAGES, STAGE_LABELS } from "@/domain/labels";
+import { ORIGIN_LABELS, STAGE_LABELS } from "@/domain/labels";
+import { PIPELINE } from "@/domain/pipeline";
 import { count, formatDate, personName } from "@/lib/format";
 import { can } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
@@ -52,7 +53,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
         </NativeSelect>
         <NativeSelect name="stage" defaultValue={filters.stage ?? ""} aria-label="Status" className="md:w-40">
           <option value="">Any status</option>
-          {CURRENT_STAGES.map((s) => <option key={s} value={s}>{STAGE_LABELS[s]}</option>)}
+          {PIPELINE.map((s) => <option key={s} value={s}>{STAGE_LABELS[s]}</option>)}
         </NativeSelect>
         <NativeSelect name="owner" defaultValue={filters.owner ?? ""} aria-label="Salesperson" className="md:w-40">
           <option value="">Anyone</option><option value="me">Mine</option><option value="none">Unassigned</option>

@@ -9,12 +9,9 @@ import { addEvidence, evidenceInput, judgeEvidence } from "@/server/services/evi
 import { cancelResearch, getResearch, listResearch, researchFilters, saveResearchSettings, startBulkResearch, startResearch } from "@/server/services/research";
 import { getRun, retryJob, startCampaignRun } from "@/server/services/runs";
 import { rescoreCompany, saveScoringRules } from "@/server/services/scoring";
-import { campaignHandler } from "@/worker/handlers/campaign";
-import { importHandler } from "@/worker/handlers/import";
-import { recalculateHandler } from "@/worker/handlers/recalculate";
-import { researchHandler } from "@/worker/handlers/research";
 import { purgeExpiredText } from "@/worker/maintenance";
 import { processJob } from "@/worker/runner";
+import { jobHandlers } from "@/worker/handlers";
 import { advice, claim, claudeReply, researchStub, type ClaudeCall, type Site } from "../support/research-stub";
 import { page as searchPage, startTavilyStub as startStub, type StubReply, type StubRequest } from "../support/tavily-stub";
 import { closeServices, ingest, makeCampaign, makeOrganisation, useServices, type Organisation } from "./helpers";
@@ -56,7 +53,7 @@ const answer = (call: ClaudeCall) => {
 };
 const serve = (sites: Record<string, Site>, claude: (call: ClaudeCall) => StubReply = answer, firecrawl?: (r: StubRequest) => StubReply | undefined) => stub.respondWith(researchStub(sites, claude, firecrawl));
 
-const handlers = () => ({ "discovery.campaign": campaignHandler(redis), "discovery.import": importHandler, "research.company": researchHandler(redis), "scoring.recalculate": recalculateHandler });
+const handlers = () => jobHandlers(redis);
 const work = async (companyId: string) => {
   await processJob((await getResearch(org.admin, companyId))!.job!.id, handlers(), new AbortController().signal);
   return (await getResearch(org.admin, companyId))!;

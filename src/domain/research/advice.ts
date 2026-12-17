@@ -32,7 +32,7 @@ export const intelligenceSchema = z.object({
 export type Intelligence = z.infer<typeof intelligenceSchema>;
 
 /** Numbers of two digits or more, web and email addresses: details a reader would act on. */
-const specifics = (text: string) => text.toLowerCase().match(/[^\s,;()]+@[^\s,;()]+|(?:https?:\/\/|www\.)[^\s,;()]+|\d[\d,.]*\d/g)?.map((s) => s.replace(/[.,]+$/, "").replace(/,/g, "")) ?? [];
+export const specifics = (text: string) => text.toLowerCase().match(/[^\s,;()]+@[^\s,;()]+|(?:https?:\/\/|www\.)[^\s,;()]+|\d[\d,.]*\d/g)?.map((s) => s.replace(/[.,]+$/, "").replace(/,/g, "")) ?? [];
 const clean = (text: string, max = 500) => text.trim().replace(/\s+/g, " ").slice(0, max);
 
 /**

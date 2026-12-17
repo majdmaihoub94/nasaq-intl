@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import type { z } from "zod";
+import { isDecisionRole } from "@/domain/contacts";
 import { INITIAL_COVERAGE, parseEmirate } from "@/domain/geography";
 import { calculateScore, scoreBreakdownSchema, scoringRulesSchema, type ScoreBreakdown } from "@/domain/scoring";
 import { authorise, type Actor } from "@/server/auth/permissions";
@@ -24,6 +25,12 @@ export async function rescoreCompany(tx: Tx, organisationId: string, companyId: 
       sql<string | null>`to_char(stated_on, 'YYYY-MM-DD')`.as("stated_on"), sql<string>`to_char(retrieved_at at time zone 'Asia/Dubai', 'YYYY-MM-DD')`.as("retrieved_on")])
     .where("organisation_id", "=", organisationId).where("company_id", "=", companyId).where("superseded_at", "is", null).execute();
   if (!company.researched_at && !rows.some((r) => r.factor)) return false;
+  const contacts = await tx.selectFrom("contacts").select(["id", "job_title", "role_state", "email_status", "phone"])
+    .select(sql<boolean>`lawful_basis <> 'not_assessed' and ((email is not null and private.suppression_reason(organisation_id, id, company_id, 'email') is null)
+      or (phone is not null and private.suppression_reason(organisation_id, id, company_id, 'phone') is null))`.as("permitted"))
+    .where("organisation_id", "=", organisationId).where("company_id", "=", companyId).execute();
+  const replies = await tx.selectFrom("outreach_history").select("id").where("organisation_id", "=", organisationId).where("company_id", "=", companyId)
+    .where("outcome", "in", ["spoke", "replied", "meeting_booked"]).execute();
   const rule = await tx.selectFrom("scoring_rules").select(["id", "rules"]).where("organisation_id", "=", organisationId).where("is_active", "=", true).executeTakeFirstOrThrow();
 
   const score = calculateScore({
@@ -33,6 +40,10 @@ export async function rescoreCompany(tx: Tx, organisationId: string, companyId: 
     })),
     coverage: company.emirates?.length ? company.emirates : INITIAL_COVERAGE,
     phone: company.phone !== null,
+    contacts: contacts.map((c) => ({
+      id: c.id, decisionMaker: isDecisionRole(c.job_title), roleConfirmed: c.role_state === "confirmed", emailVerified: c.email_status === "verified", phone: c.phone !== null, permitted: c.permitted,
+    })),
+    replies: replies.map((r) => r.id),
   }, scoringRulesSchema.parse(rule.rules));
   const breakdown: ScoreBreakdown = {
     fit: score.fit, intent: score.intent, readiness: score.readiness, fitCoverage: score.fitCoverage, intentCoverage: score.intentCoverage, confidence: score.confidence,

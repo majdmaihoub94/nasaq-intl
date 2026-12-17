@@ -4,7 +4,7 @@ import { withSystem, type Tx } from "@/server/db/client";
 import type { DiscoveryProvider } from "@/server/db/types";
 import { ChargedProviderError } from "@/server/providers/ai/claude";
 import { takeRateSlot } from "@/server/queue/redis";
-import { reserveUsage, settleUsage, suspendProvider, type BudgetStop } from "@/server/repositories/usage";
+import { reserveUsage, settleUsage, suspendProvider, type BudgetStop, type UsageLink } from "@/server/repositories/usage";
 import type { JobContext } from "./runner";
 
 type Settlement = Omit<Parameters<typeof settleUsage>[3], "status" | "durationMs" | "errorCode">;
@@ -17,7 +17,7 @@ type Settlement = Omit<Parameters<typeof settleUsage>[3], "status" | "durationMs
 export async function metered<T>(
   redis: Redis,
   context: Pick<JobContext, "job" | "signal" | "sleep">,
-  request: { provider: DiscoveryProvider; operation: string; credits: number; researchRunId: string },
+  request: { provider: DiscoveryProvider; operation: string; credits: number } & UsageLink,
   call: (signal: AbortSignal) => Promise<T>,
   settle: (result: T) => Settlement,
   store: (tx: Tx, result: T) => Promise<void>,

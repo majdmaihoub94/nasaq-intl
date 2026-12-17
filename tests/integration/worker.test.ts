@@ -8,12 +8,9 @@ import { estimateCampaign, setCampaignStatus } from "@/server/services/campaigns
 import { resumeProvider } from "@/server/services/admin";
 import { csvImportInput, startCsvImport, startUrlImport } from "@/server/services/imports";
 import { cancelRun, getRun, listResults, retryJob, reviewResults, startCampaignRun } from "@/server/services/runs";
-import { campaignHandler } from "@/worker/handlers/campaign";
-import { importHandler } from "@/worker/handlers/import";
-import { recalculateHandler } from "@/worker/handlers/recalculate";
-import { researchHandler } from "@/worker/handlers/research";
 import { purgeExpiredText, startDueCampaigns, sweepJobs } from "@/worker/maintenance";
 import { processJob } from "@/worker/runner";
+import { jobHandlers } from "@/worker/handlers";
 import { freePort } from "../support/local-services";
 import { page, startTavilyStub } from "../support/tavily-stub";
 import { closeServices, ingest, makeCampaign, makeOrganisation, useServices, type Organisation } from "./helpers";
@@ -39,7 +36,7 @@ beforeEach(async () => {
 
 const work = async (runId: string, shutdown = never) => {
   const { job } = (await getRun(org.admin, runId))!;
-  await processJob(job!.id, { "discovery.campaign": campaignHandler(redis), "discovery.import": importHandler, "research.company": researchHandler(redis), "scoring.recalculate": recalculateHandler }, shutdown);
+  await processJob(job!.id, jobHandlers(redis), shutdown);
   return (await getRun(org.admin, runId))!;
 };
 const companies = async () => (await listCompanies(org.admin, companyFilters.parse({ q: "", sort: "oldest", page: 1 }))).rows;

@@ -25,11 +25,13 @@ export type ContactOrigin = "licensed_provider" | "manual" | "public_company" | 
 
 export type DataOrigin = "csv_import" | "manual" | "tavily" | "url_import" | "website";
 
-export type DiscoveryProvider = "anthropic" | "firecrawl" | "tavily";
+export type DiscoveryProvider = "anthropic" | "apollo" | "firecrawl" | "hunter" | "tavily";
 
 export type DraftStatus = "approved" | "draft" | "rejected";
 
 export type DuplicateStatus = "merged" | "not_duplicate" | "pending";
+
+export type EmailOrigin = "guessed" | "manual" | "provider" | "website";
 
 export type EmailStatus = "invalid" | "unknown" | "unverified" | "verified";
 
@@ -62,6 +64,8 @@ export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 export type KeywordKind = "exclude" | "include";
 
 export type LanguageCode = "ar" | "en";
+
+export type LawfulBasis = "consent" | "existing_relationship" | "legitimate_interest" | "not_assessed";
 
 export type MeetingStatus = "cancelled" | "completed" | "no_show" | "scheduled";
 
@@ -127,6 +131,8 @@ export interface AuditLogs {
 export interface BackgroundJobs {
   attempts: Generated<number>;
   cancel_requested_at: Timestamp | null;
+  contact_id: string | null;
+  contact_search_id: string | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
   dispatched_at: Timestamp | null;
@@ -138,6 +144,7 @@ export interface BackgroundJobs {
   idempotency_key: string;
   max_attempts: Generated<number>;
   organisation_id: string;
+  outreach_draft_id: string | null;
   payload: Generated<Json>;
   progress_done: Generated<number>;
   progress_total: Generated<number>;
@@ -309,17 +316,36 @@ export interface CompanySources {
   source_url: string | null;
 }
 
+export interface CompanyStageHistory {
+  changed_at: Generated<Timestamp>;
+  changed_by: string | null;
+  company_id: string;
+  from_stage: PipelineStage | null;
+  id: Generated<string>;
+  organisation_id: string;
+  reason: string | null;
+  to_stage: PipelineStage;
+}
+
 export interface Contacts {
   company_id: string;
   created_at: Generated<Timestamp>;
   created_by: string | null;
   email: string | null;
+  email_check: string | null;
+  email_checked_at: Timestamp | null;
+  email_origin: EmailOrigin | null;
   email_status: Generated<EmailStatus>;
   email_verified_at: Timestamp | null;
   full_name: string | null;
   id: Generated<string>;
   job_title: string | null;
+  lawful_basis: Generated<LawfulBasis>;
+  lawful_basis_note: string | null;
+  lawful_basis_set_at: Timestamp | null;
+  lawful_basis_set_by: string | null;
   linkedin_url: string | null;
+  notes: string | null;
   organisation_id: string;
   origin: ContactOrigin;
   phone: string | null;
@@ -328,14 +354,36 @@ export interface Contacts {
   updated_at: Generated<Timestamp>;
 }
 
+export interface ContactSearches {
+  added: Generated<number>;
+  apollo_candidates: Json | null;
+  company_id: string;
+  created_at: Generated<Timestamp>;
+  error_message: string | null;
+  finished_at: Timestamp | null;
+  found: Generated<number>;
+  hunter_done: Generated<boolean>;
+  id: Generated<string>;
+  max_reveals: number;
+  organisation_id: string;
+  providers: string[];
+  requested_by: string | null;
+  revealed: Generated<string[]>;
+  started_at: Timestamp | null;
+  status: Generated<RunStatus>;
+  stop_reason: string | null;
+}
+
 export interface ContactSources {
   contact_id: string;
   created_at: Generated<Timestamp>;
+  details: Generated<Json>;
   expires_at: Timestamp | null;
   id: Generated<string>;
   licence_note: string | null;
   organisation_id: string;
   provider: string;
+  provider_ref: string | null;
   retrieved_at: Timestamp;
   source_url: string | null;
 }
@@ -502,6 +550,7 @@ export interface OrganisationMembers {
 }
 
 export interface Organisations {
+  contact_max_reveals: Generated<number>;
   created_at: Generated<Timestamp>;
   excluded_domains: Generated<string[]>;
   id: Generated<string>;
@@ -521,16 +570,20 @@ export interface OutreachDrafts {
   contact_id: string | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
+  error_message: string | null;
+  evidence: Generated<string[]>;
   id: Generated<string>;
   language: Generated<LanguageCode>;
   model: string | null;
   organisation_id: string;
+  prompt_version: string | null;
   purpose: string;
   reviewed_at: Timestamp | null;
   reviewed_by: string | null;
   status: Generated<DraftStatus>;
   subject: string | null;
   updated_at: Generated<Timestamp>;
+  writing: Generated<boolean>;
 }
 
 export interface OutreachHistory {
@@ -540,6 +593,7 @@ export interface OutreachHistory {
   contact_id: string | null;
   draft_id: string | null;
   id: Generated<string>;
+  notes: string | null;
   organisation_id: string;
   outcome: string | null;
   performed_at: Generated<Timestamp>;
@@ -610,6 +664,8 @@ export interface ProviderConfigurations {
 export interface ProviderUsage {
   actual_credits: Numeric | null;
   campaign_id: string | null;
+  contact_id: string | null;
+  contact_search_id: string | null;
   counted_credits: Generated<Numeric | null>;
   created_at: Generated<Timestamp>;
   duration_ms: number | null;
@@ -623,6 +679,7 @@ export interface ProviderUsage {
   operation: string;
   organisation_id: string;
   output_tokens: number | null;
+  outreach_draft_id: string | null;
   provider: DiscoveryProvider;
   provider_request_id: string | null;
   research_run_id: string | null;
@@ -674,10 +731,12 @@ export interface Tasks {
   assigned_to: string | null;
   company_id: string | null;
   completed_at: Timestamp | null;
+  contact_id: string | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
   due_at: Timestamp | null;
   id: Generated<string>;
+  notes: string | null;
   opportunity_id: string | null;
   organisation_id: string;
   status: Generated<TaskStatus>;
@@ -699,6 +758,8 @@ export interface DB {
   company_research_runs: CompanyResearchRuns;
   company_scores: CompanyScores;
   company_sources: CompanySources;
+  company_stage_history: CompanyStageHistory;
+  contact_searches: ContactSearches;
   contact_sources: ContactSources;
   contacts: Contacts;
   customer_segments: CustomerSegments;

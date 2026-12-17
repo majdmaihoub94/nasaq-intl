@@ -5,8 +5,19 @@ export const STAGE_LABELS = {
   negotiation: "Negotiation", won: "Won", lost: "Lost", nurture: "Nurture", disqualified: "Disqualified",
 } as const;
 
-/** Stages a person can set before contacts and outreach exist. */
-export const CURRENT_STAGES = ["discovered", "research_pending", "qualified", "disqualified"] as const;
+export const LAWFUL_BASIS_LABELS = {
+  not_assessed: "Not assessed", legitimate_interest: "Legitimate business interest", consent: "Consent given", existing_relationship: "Existing business relationship",
+} as const;
+export const EMAIL_STATUS_LABELS = { verified: "Verified", unverified: "Not verified", invalid: "Does not exist", unknown: "Not checked" } as const;
+export const EMAIL_ORIGIN_LABELS = { provider: "Found by a provider", guessed: "Guessed from the company's pattern", manual: "Entered by a person", website: "From the company website" } as const;
+export const EMAIL_CHECK_LABELS = {
+  valid: "Mailbox exists", invalid: "Mailbox does not exist", accept_all: "The server accepts any address, so it cannot be confirmed", webmail: "Personal webmail address",
+  disposable: "Disposable address", unknown: "The verifier could not tell",
+} as const;
+export const CHANNEL_LABELS = { email: "Email", phone: "Phone call", linkedin: "LinkedIn message", whatsapp: "WhatsApp", in_person: "In person" } as const;
+export const DRAFT_STATUS_LABELS = { draft: "Draft", approved: "Approved", rejected: "Discarded" } as const;
+export const TASK_STATUS_LABELS = { open: "Open", done: "Done", cancelled: "Cancelled" } as const;
+export const CONTACT_ORIGIN_LABELS = { verified_professional: "Verified professional", unverified: "Unverified", public_company: "Company website", licensed_provider: "Contact provider", manual: "Entered by a person" } as const;
 
 export const ORIGIN_LABELS = { tavily: "Tavily search", url_import: "URL import", csv_import: "CSV import", manual: "Entered manually", website: "Company website" } as const;
 export const ROLE_LABELS = { admin: "Admin", manager: "Manager", salesperson: "Salesperson" } as const;

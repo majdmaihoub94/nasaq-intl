@@ -6,10 +6,7 @@ import { log } from "@/server/log";
 import { QUEUES } from "@/server/queue/definitions";
 import { closeQueues } from "@/server/queue/dispatch";
 import { closeProducerRedis, createRedis, recordWorkerHeartbeat } from "@/server/queue/redis";
-import { campaignHandler } from "./handlers/campaign";
-import { importHandler } from "./handlers/import";
-import { recalculateHandler } from "./handlers/recalculate";
-import { researchHandler } from "./handlers/research";
+import { jobHandlers } from "./handlers";
 import { purgeExpiredText, startDueCampaigns, sweepJobs } from "./maintenance";
 import { processJob } from "./runner";
 
@@ -18,7 +15,7 @@ async function main() {
   await pingDatabase();
   const redis = createRedis("worker");
   const shutdown = new AbortController();
-  const handlers = { "discovery.campaign": campaignHandler(redis), "discovery.import": importHandler, "research.company": researchHandler(redis), "scoring.recalculate": recalculateHandler };
+  const handlers = jobHandlers(redis);
 
   const workers = QUEUES.map((name) => {
     const worker = new Worker<{ jobId: string }>(name, (delivery) => processJob(delivery.data.jobId, handlers, shutdown.signal), {
