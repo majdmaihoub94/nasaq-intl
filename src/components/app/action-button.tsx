@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { useT } from "@/components/app/i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { ActionResult } from "@/lib/result";
@@ -20,6 +21,7 @@ type Props = Omit<React.ComponentProps<typeof Button>, "onClick"> & {
 
 export function ActionButton({ action, success, confirm, onConfirmRequired, confirmRequiredTitle, confirmRequiredButton, children, ...props }: Props) {
   const router = useRouter();
+  const t = useT();
   const [pending, start] = useTransition();
   const [prompt, setPrompt] = useState<{ title: string; body: React.ReactNode; button: string; run: Props["action"] } | null>(null);
 
@@ -28,12 +30,12 @@ export function ActionButton({ action, success, confirm, onConfirmRequired, conf
     try {
       result = await work();
     } catch {
-      toast.error("The server could not be reached. Check your connection and try again.");
+      toast.error(t("The server could not be reached. Check your connection and try again."));
       return;
     }
     if (!result.ok) {
       if (result.code === "confirm" && onConfirmRequired) {
-        setPrompt({ title: confirmRequiredTitle ?? "Run the same searches again?", body: result.error, button: confirmRequiredButton ?? "Continue", run: onConfirmRequired });
+        setPrompt({ title: confirmRequiredTitle ?? t("Run the same searches again?"), body: result.error, button: confirmRequiredButton ?? t("Continue"), run: onConfirmRequired });
       } else {
         setPrompt(null);
         toast.error(result.error);
@@ -58,9 +60,9 @@ export function ActionButton({ action, success, confirm, onConfirmRequired, conf
             <DialogDescription asChild><div>{prompt?.body}</div></DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={pending} onClick={() => setPrompt(null)}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setPrompt(null)}>{t("Cancel")}</Button>
             <Button type="button" variant={props.variant === "destructive" ? "destructive" : "default"} disabled={pending} onClick={() => prompt && run(prompt.run)}>
-              {pending ? "Working…" : prompt?.button}
+              {pending ? t("Working…") : prompt?.button}
             </Button>
           </DialogFooter>
         </DialogContent>

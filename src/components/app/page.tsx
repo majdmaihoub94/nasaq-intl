@@ -1,6 +1,7 @@
 import { ArrowUpRight, CircleAlert, Inbox, Info, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
+import { T } from "@/components/app/i18n";
 import { Button } from "@/components/ui/button";
 
 export function PageHeader({ title, back, children, description }: { title: React.ReactNode; back?: { href: string; label: string }; description?: React.ReactNode; children?: React.ReactNode }) {
@@ -99,7 +100,7 @@ export function Facts({ items }: { items: [string, React.ReactNode][] }) {
       {items.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>
-          <dd className="min-w-0 break-words" dir="auto">{value ?? <span className="text-muted-foreground">Unknown</span>}</dd>
+          <dd className="min-w-0 break-words" dir="auto">{value ?? <span className="text-muted-foreground"><T>Unknown</T></span>}</dd>
         </div>
       ))}
     </dl>
@@ -110,11 +111,12 @@ export function Pagination({ page, pageSize, total, href }: { page: number; page
   const last = Math.max(1, Math.ceil(total / pageSize));
   if (last === 1) return null;
   return (
-    <nav aria-label="Pages" className="mt-3 flex items-center justify-between gap-3">
-      <p className="text-muted-foreground tabular-nums">{((page - 1) * pageSize + 1).toLocaleString("en")}–{Math.min(page * pageSize, total).toLocaleString("en")} of {total.toLocaleString("en")}</p>
+    <nav aria-labelledby="pages-label" className="mt-3 flex items-center justify-between gap-3">
+      <span id="pages-label" className="sr-only"><T>Pages</T></span>
+      <p className="text-muted-foreground tabular-nums"><T vars={{ from: (page - 1) * pageSize + 1, to: Math.min(page * pageSize, total), total }}>{"{from}–{to} of {total}"}</T></p>
       <div className="flex gap-2">
-        {page > 1 ? <Button asChild variant="outline" size="sm"><Link href={href(page - 1)}>Previous</Link></Button> : null}
-        {page < last ? <Button asChild variant="outline" size="sm"><Link href={href(page + 1)}>Next</Link></Button> : null}
+        {page > 1 ? <Button asChild variant="outline" size="sm"><Link href={href(page - 1)}><T>Previous</T></Link></Button> : null}
+        {page < last ? <Button asChild variant="outline" size="sm"><Link href={href(page + 1)}><T>Next</T></Link></Button> : null}
       </div>
     </nav>
   );
@@ -124,14 +126,14 @@ export function Pagination({ page, pageSize, total, href }: { page: number; page
 export function External({ href, children }: { href: string; children: React.ReactNode }) {
   return /^https?:\/\//i.test(href) ? (
     <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline decoration-brand-teal/50 underline-offset-2 hover:decoration-brand-teal">
-      {children}<span className="sr-only"> (opens in a new tab)</span>
+      {children}<span className="sr-only"> <T>(opens in a new tab)</T></span>
     </a>
   ) : <>{children}</>;
 }
 
-export const CompanyName = ({ name, established, note = "name not established" }: { name: string; established: boolean; note?: string }) => (
+export const CompanyName = ({ name, established }: { name: string; established: boolean }) => (
   <>
     <bdi>{name}</bdi>
-    {established ? null : <span className="font-normal text-muted-foreground"> {note}</span>}
+    {established ? null : <span className="font-normal text-muted-foreground"> <T>name not established</T></span>}
   </>
 );

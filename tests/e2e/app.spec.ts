@@ -404,9 +404,30 @@ test("an Arabic speaker switches the dashboard to Arabic", async ({ page }) => {
   await page.getByRole("button", { name: "اعرض الصفحة بالعربية" }).click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "اليوم", exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "الشركات" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(page.getByRole("navigation", { name: "التنقل الرئيسي" }).getByRole("link", { name: "الشركات" })).toBeVisible();
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await fits();
   await shot(page, "today-arabic");
+  // Every page speaks Arabic, not only the dashboard.
+  for (const [path, heading, name] of [["/companies", "الشركات", "companies"], ["/pipeline", "مسار الصفقات", "pipeline"], ["/discover", "الاستكشاف", "discover"], ["/research", "الأبحاث", "research"], ["/settings/segments", "الشرائح", "segments"], ["/settings/do-not-contact", "عدم التواصل", "do-not-contact"]] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    await fits();
+    await shot(page, `${name}-arabic`);
+  }
+  await page.goto("/companies");
+  // The company page, when earlier tests have left one to open.
+  if (await page.locator("a[data-row]").count()) {
+    await page.locator("a[data-row]").first().click();
+    await expect(page.getByRole("tab", { name: /^نظرة عامة/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "الخطوة التالية" })).toBeVisible();
+    await fits();
+    await shot(page, "company-arabic");
+    await page.getByRole("tab", { name: /^الدرجات والأدلة/ }).click();
+    await expect(page.getByRole("heading", { name: "الأدلة", exact: true })).toBeVisible();
+    await shot(page, "company-evidence-arabic");
+  }
+  await page.goto("/today");
   await page.getByRole("button", { name: "Show the page in English" }).click();
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
