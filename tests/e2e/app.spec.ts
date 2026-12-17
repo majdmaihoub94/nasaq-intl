@@ -20,6 +20,9 @@ const open = async (page: Page, name: string, path: string) => {
   await page.goto(path);
 };
 
+/** Opens a tab on a page split into tabs, such as a company. */
+const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+
 /** Every page must load without script errors or blocked resources. */
 test.beforeEach(({ page }) => {
   const problems: string[] = [];
@@ -116,6 +119,7 @@ test("a salesperson works a company from keyboard to profile", async ({ page }) 
   await page.locator("a[data-row]").first().focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Juniper Dubai Studio" })).toBeVisible();
+  await tab(page, "Scores and evidence");
   await expect(page.getByRole("table")).toContainText("Not verified");
   await expect(page.getByRole("button", { name: "Delete company" })).toHaveCount(0);
 
@@ -125,7 +129,9 @@ test("a salesperson works a company from keyboard to profile", async ({ page }) 
   await expect(page.getByText("Enter a valid phone number")).toBeVisible();
   await page.getByLabel(/Company phone/).fill("04 321 0000");
   await page.getByRole("button", { name: "Save changes" }).click();
+  await tab(page, "Overview");
   await expect(page.getByRole("link", { name: "+97143210000" })).toBeVisible();
+  await tab(page, "Scores and evidence");
   await expect(page.getByRole("table")).toContainText("Verified");
 
   await page.getByLabel("Status").selectOption("disqualified");
@@ -133,6 +139,7 @@ test("a salesperson works a company from keyboard to profile", async ({ page }) 
   await expect(page.getByText("Say why this company is not suitable")).toBeVisible();
   await page.getByLabel("Reason").fill("Closed down");
   await page.getByRole("button", { name: "Save status" }).click();
+  await tab(page, "Activity");
   await expect(page.getByRole("list").getByText("Closed down").or(page.getByText(/: Closed down/)).first()).toBeVisible();
 });
 
@@ -140,10 +147,12 @@ test("a salesperson researches a website and judges what it found", async ({ pag
   await open(page, "sales", "/companies?q=juniper+sharjah");
   await expect(page.getByRole("table")).toContainText("Not scored");
   await page.locator("a[data-row]").first().click();
+  await tab(page, "Research and sources");
   await page.getByRole("button", { name: "Research website" }).click();
   await expect(page.getByText("9 claims kept, 1 dropped because the page did not back them")).toBeVisible();
 
   // Advice links to the evidence behind it. Uncited praise and the invention are gone.
+  await tab(page, "Overview");
   await expect(page.getByText("Start with Lina Example, the Managing Director.")).toBeVisible();
   await expect(page.getByText("The largest studio in the UAE.")).toHaveCount(0);
   await expect(page.getByText("Invented Palace")).toHaveCount(0);
@@ -151,7 +160,6 @@ test("a salesperson researches a website and judges what it found", async ({ pag
   await expect(page.locator("tr:target")).toContainText("founded by Lina Example, Managing Director");
 
   // The page that addressed an AI is reported, and its claim counts for little.
-  await expect(page.getByText("A page contains text aimed at AI tools")).toBeVisible();
   await expect(page.getByRole("row", { name: /lighting control tender/ })).toContainText("Low");
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
 
@@ -174,6 +182,8 @@ test("a salesperson researches a website and judges what it found", async ({ pag
   await expect(page.getByRole("row", { name: /Asked for a quotation/ })).toContainText("Verified");
 
   // Paying for the same website again needs a decision.
+  await tab(page, "Research and sources");
+  await expect(page.getByText("A page contains text aimed at AI tools")).toBeVisible();
   await page.getByRole("button", { name: "Research again" }).click();
   await expect(page.getByRole("heading", { name: "Research this website again?" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -188,6 +198,7 @@ test("a salesperson researches a website and judges what it found", async ({ pag
 test("a salesperson adds a contact, has a message approved and records it", async ({ page }) => {
   await open(page, "sales", "/companies?q=juniper+sharjah");
   await page.locator("a[data-row]").first().click();
+  await tab(page, "Contacts and outreach");
   const contacts = page.locator("section").filter({ has: page.getByRole("heading", { name: "Contacts", exact: true }) });
   await expect(contacts.getByText("No contacts yet")).toBeVisible();
   // Searching LinkedIn only opens links. Nothing is fetched.
@@ -228,6 +239,8 @@ test("a salesperson adds a contact, has a message approved and records it", asyn
   await page.getByRole("button", { name: "Add task" }).click();
   await page.getByLabel("What needs doing").fill("Follow up with Lina");
   await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click();
+  // Leaving before the save finishes would cancel it.
+  await expect(page.getByRole("dialog")).toBeHidden();
   await page.goto("/today");
   await expect(page.getByText("Follow up with Lina")).toBeVisible();
   await page.goto("/pipeline");
@@ -237,6 +250,7 @@ test("a salesperson adds a contact, has a message approved and records it", asyn
 
   // A request not to be contacted stops further drafts.
   await page.getByRole("link", { name: /Juniper Sharjah/ }).click();
+  await tab(page, "Contacts and outreach");
   await page.getByRole("button", { name: "Record contact" }).click();
   await page.getByLabel("Channel").selectOption("email");
   await page.getByLabel("Outcome").selectOption("asked_no_contact");
@@ -383,6 +397,19 @@ test("pages fit a phone", async ({ browser }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await shot(page, "phone-company");
   await context.close();
+});
+
+test("an Arabic speaker switches the dashboard to Arabic", async ({ page }) => {
+  await open(page, "sales", "/today");
+  await page.getByRole("button", { name: "اعرض الصفحة بالعربية" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByRole("heading", { name: "اليوم", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "الشركات" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await shot(page, "today-arabic");
+  await page.getByRole("button", { name: "Show the page in English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
 });
 
 test("signing out ends the session", async ({ page }) => {

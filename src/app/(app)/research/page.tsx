@@ -34,7 +34,7 @@ export default async function ResearchPage({ searchParams }: PageProps<"/researc
       {rows.length ? (
         <>
           <TableWrap label="Research"><Table>
-            <thead><tr><Th>Company</Th><Th>Status</Th><Th className="text-right">Pages read</Th><Th className="text-right">Claims</Th><Th className="text-right">Cost</Th><Th>Started by</Th><Th>Requested</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
+            <thead><tr><Th>Company</Th><Th>Status</Th><Th className="text-end">Pages read</Th><Th className="text-end">Claims</Th><Th className="text-end">Cost</Th><Th>Started by</Th><Th>Requested</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
             <tbody>{rows.map((r) => {
               const active = r.status === "queued" || r.status === "running";
               const mine = can(actor, "jobs.manage_any") || r.job_creator === actor.userId;
@@ -43,7 +43,7 @@ export default async function ResearchPage({ searchParams }: PageProps<"/researc
                 <tr key={r.id}>
                   <Td className="min-w-52"><Link href={`/companies/${r.company_id}`} className="font-medium hover:underline"><CompanyName name={r.name} established={r.name_established} /></Link>{message ? <span className={`block max-w-96 ${r.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>{message}</span> : null}</Td>
                   <Td><Status value={r.status} label={RUN_STATUS_LABELS[r.status]} />{r.status === "running" && r.progress_total ? <span className="block text-muted-foreground tabular-nums">Step {r.progress_done} of {r.progress_total}</span> : null}</Td>
-                  <Td className="text-right tabular-nums">{r.pages_read}</Td><Td className="text-right tabular-nums">{r.claims_kept}</Td><Td className="text-right tabular-nums">{formatUsd(r.cost ?? 0)}</Td>
+                  <Td className="text-end tabular-nums">{r.pages_read}</Td><Td className="text-end tabular-nums">{r.claims_kept}</Td><Td className="text-end tabular-nums">{formatUsd(r.cost ?? 0)}</Td>
                   <Td>{r.requester_email ? <bdi>{personName(r.requester_name, r.requester_email)}</bdi> : TRIGGER_LABELS[r.trigger]}</Td><Td className="whitespace-nowrap">{formatDateTime(r.created_at)}</Td>
                   <Td>{active && mine ? <ActionButton size="sm" variant="outline" disabled={r.cancel_requested_at !== null} action={cancelResearchAction.bind(null, r.id)} success="Cancelling">{r.cancel_requested_at ? "Cancelling…" : "Cancel"}</ActionButton>
                     : r.job_status === "dead_letter" && mine && r.job_id ? <ActionButton size="sm" variant="outline" action={retryJobAction.bind(null, r.job_id)} success="Trying again">Try again</ActionButton> : null}</Td>

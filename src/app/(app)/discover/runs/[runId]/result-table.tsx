@@ -31,8 +31,8 @@ export function ResultTable({ runId, rows, reviewable }: { runId: string; rows: 
   return (
     <>
       {open.length > 1 ? (
-        <div className="sticky top-2 z-20 mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2">
-          <label className="mr-2 flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={selected.length === open.length} onChange={(e) => setPicked(e.target.checked ? new Set(open.map((r) => r.id)) : new Set())} />
+        <div className="surface sticky top-[5.5rem] z-20 mb-2 flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2">
+          <label className="me-2 flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={selected.length === open.length} onChange={(e) => setPicked(e.target.checked ? new Set(open.map((r) => r.id)) : new Set())} />
             {selected.length ? `${selected.length} selected` : `Select all ${open.length} to review`}</label>
           {selected.length ? <><Button size="sm" disabled={pending} onClick={() => review(selected, "accept")}>Accept</Button><Button size="sm" variant="outline" disabled={pending} onClick={() => review(selected, "reject")}>Reject</Button></> : null}
         </div>

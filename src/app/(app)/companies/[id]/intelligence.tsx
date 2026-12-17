@@ -38,7 +38,7 @@ export function IntelligenceSection({ intelligence, evidence, latestRunId }: { i
   const points = (items: Point[]) => (
     <ul className="grid gap-1">{sound(items).map((p) => <li key={p.text}><span dir="auto">{p.text}</span><Cites ids={p.evidence} evidence={evidence} /></li>)}</ul>
   );
-  const plain = (items: string[]) => <ul className="grid list-disc gap-1 pl-4">{items.map((t) => <li key={t} dir="auto">{t}</li>)}</ul>;
+  const plain = (items: string[]) => <ul className="grid list-disc gap-1 ps-4">{items.map((t) => <li key={t} dir="auto">{t}</li>)}</ul>;
   const main: [string, React.ReactNode][] = [
     ["Why it is relevant", sound(content.relevance).length ? points(content.relevance) : null],
     ["Suitable services", sound(content.services).length ? (
@@ -74,12 +74,12 @@ export function IntelligenceSection({ intelligence, evidence, latestRunId }: { i
 function Breakdown({ title, rows, evidence }: { title: string; rows: NonNullable<Data["score"]>["breakdown"]["fit"]; evidence: Evidence }) {
   return (
     <Table aria-label={title}>
-      <thead><tr><Th>{title}</Th><Th>Evidence</Th><Th className="text-right">Points</Th></tr></thead>
+      <thead><tr><Th>{title}</Th><Th>Evidence</Th><Th className="text-end">Points</Th></tr></thead>
       <tbody>{rows.map((r) => (
         <tr key={r.key}>
           <Td>{FACTOR_LABELS[r.key] ?? r.key}</Td>
           <Td className={r.state === "unknown" ? "text-muted-foreground" : undefined}>{FACTOR_STATE_LABELS[r.state]}{r.evidence.length ? <Cites ids={r.evidence} evidence={evidence} /> : null}</Td>
-          <Td className="text-right tabular-nums">{Math.round(r.points * 10) / 10} of {r.weight}</Td>
+          <Td className="text-end tabular-nums">{Math.round(r.points * 10) / 10} of {r.weight}</Td>
         </tr>
       ))}</tbody>
     </Table>
@@ -111,8 +111,8 @@ export function ScoreSection({ score, evidence, people = new Map(), replies = ne
   return (
     <Section title="Scores">
       <Panel>
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-t-lg bg-border sm:grid-cols-4">{tiles.map(([label, value, note]) => (
-          <div key={label} className="bg-card px-4 py-3"><dt className="text-muted-foreground">{label}</dt><dd><span className="text-xl font-semibold tabular-nums">{value}</span><span className="block text-muted-foreground">{note}</span></dd></div>
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-t-2xl bg-border/70 sm:grid-cols-4">{tiles.map(([label, value, note]) => (
+          <div key={label} className="bg-white/80 px-4 py-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd><span className="text-2xl font-semibold tracking-tight text-primary tabular-nums">{value}</span><span className="block text-muted-foreground">{note}</span></dd></div>
         ))}</dl>
         <details className="border-t">
           <summary className="cursor-pointer px-4 py-2.5 font-medium">How this was worked out</summary>
@@ -141,7 +141,7 @@ export function EvidenceSection({ companyId, evidence, editable, kinds }: { comp
       {evidence.length ? (
         <TableWrap label="Evidence">
           <Table>
-            <thead><tr><Th className="pr-0">No.</Th><Th>Claim</Th><Th>Source</Th><Th>Check</Th></tr></thead>
+            <thead><tr><Th className="pe-0">No.</Th><Th>Claim</Th><Th>Source</Th><Th>Check</Th></tr></thead>
             <tbody>{evidence.map((e, i) => {
               const emirate = e.field === "emirate" ? parseEmirate(e.value) : null;
               const meaning = [
@@ -150,7 +150,7 @@ export function EvidenceSection({ companyId, evidence, editable, kinds }: { comp
               ].filter((m) => m !== null);
               return (
                 <tr key={e.id} id={`evidence-${i + 1}`} className="scroll-mt-4 target:bg-accent">
-                  <Td className="pr-0 text-muted-foreground tabular-nums">{i + 1}</Td>
+                  <Td className="pe-0 text-muted-foreground tabular-nums">{i + 1}</Td>
                   <Td className="max-w-md min-w-52">
                     <span className="text-muted-foreground">{FIELD_LABELS[e.field] ?? e.field}: </span><bdi>{emirate ? EMIRATE_NAMES[emirate].en : e.value}</bdi>
                     {e.supporting_text && e.supporting_text !== e.value ? <span className="block text-muted-foreground">{e.origin === "website" ? <q dir="auto">{e.supporting_text}</q> : <bdi>{e.supporting_text}</bdi>}</span> : null}

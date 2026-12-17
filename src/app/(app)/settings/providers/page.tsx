@@ -51,12 +51,12 @@ export default async function ProvidersPage() {
       <Section title="Recent requests" className="mt-6">
         {usage.length ? (
           <TableWrap label="Recent requests"><Table>
-            <thead><tr><Th>Time</Th><Th>Request</Th><Th>For</Th><Th className="text-right">Estimated</Th><Th className="text-right">Reported</Th><Th>Outcome</Th></tr></thead>
+            <thead><tr><Th>Time</Th><Th>Request</Th><Th>For</Th><Th className="text-end">Estimated</Th><Th className="text-end">Reported</Th><Th>Outcome</Th></tr></thead>
             <tbody>{usage.map((u) => (
               <tr key={u.id}>
                 <Td className="whitespace-nowrap">{formatDateTime(u.created_at)}</Td><Td>{PROVIDER_DEFAULTS[u.provider].label} {u.operation.replace(":", ", ")}</Td>
                 <Td>{u.run_id ? <Link href={`/discover/runs/${u.run_id}`} className="hover:underline"><bdi>{u.campaign_name ?? "Run"}</bdi></Link> : u.research_company_id ? <Link href={`/companies/${u.research_company_id}`} className="hover:underline"><bdi>{u.research_company}</bdi></Link> : <bdi>{u.campaign_name}</bdi>}</Td>
-                <Td className="text-right tabular-nums">{u.estimated_credits}</Td><Td className="text-right tabular-nums">{u.actual_credits ?? <span className="text-muted-foreground">Not reported</span>}{u.input_tokens !== null ? <span className="block whitespace-nowrap text-muted-foreground">{formatNumber(u.input_tokens)} in, {formatNumber(u.output_tokens ?? 0)} out</span> : null}</Td>
+                <Td className="text-end tabular-nums">{u.estimated_credits}</Td><Td className="text-end tabular-nums">{u.actual_credits ?? <span className="text-muted-foreground">Not reported</span>}{u.input_tokens !== null ? <span className="block whitespace-nowrap text-muted-foreground">{formatNumber(u.input_tokens)} in, {formatNumber(u.output_tokens ?? 0)} out</span> : null}</Td>
                 <Td>{USAGE[u.status]}{u.error_code ? <span className="block text-destructive">{u.error_code.replace("_", " ")}{u.http_status ? ` (${u.http_status})` : ""}</span> : null}</Td>
               </tr>
             ))}</tbody>
