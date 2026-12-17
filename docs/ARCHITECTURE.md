@@ -77,6 +77,15 @@ This does not prove a claim is true. A website can lie about itself, so claims s
 ### 12. New research replaces old claims, not people's judgement
 Claims from the previous research are marked superseded, not deleted. A claim that comes back keeps its verified or disputed status. Evidence entered by a person is never replaced.
 
+### 13. One person works a company
+Contacts, drafts, outreach and tasks need the company's owner, or a manager. The first salesperson to act on an unowned company takes it in the same transaction, with a conditional update, so two people acting at once cannot both win. A colleague is told who owns it. The database policies enforce the same rule.
+
+### 14. The app drafts, people send
+Nothing leaves the app. A draft is approved explicitly, then sent from the salesperson's own account and recorded. Suppression is checked by the service, for a readable message, and by a trigger, so no code path can skip it. Calls can be recorded only in calling hours.
+
+### 15. Claude drafts from evidence
+A draft request gets the same protection as advice: evidence arrives as data, the answer has a fixed shape, and code discards a draft that contains a figure, address or link found neither in the evidence it cites nor in the details it was given.
+
 ## Request and job flow for a campaign
 
 ```mermaid
@@ -108,6 +117,13 @@ sequenceDiagram
 4. Claude extracts claims. Code checks them, stores evidence and deletes the page text in one transaction.
 5. Recalculate the score.
 6. Claude writes the advice from the stored evidence only. If this step fails, the evidence and score remain and the research ends as partial.
+
+## Contact search flow
+
+1. Hunter's domain search (1 request). Personal addresses are stored, generic ones skipped. Checkpoint.
+2. Apollo's free people search, by the segment's job titles. Candidates are ranked, decision-makers with an address first. Checkpoint.
+3. Reveal up to the organisation's limit, one at a time, each with its own checkpoint.
+4. Rescore, move the company to "Contact identified", and record the result. A provider that fails leaves the search partial with what the other found.
 
 ## Failure handling
 

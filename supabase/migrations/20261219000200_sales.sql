@@ -68,7 +68,8 @@ alter table public.outreach_drafts
   add column prompt_version text,
   add column error_message text,
   add constraint outreach_drafts_approved check (status <> 'approved' or (reviewed_by is not null and reviewed_at is not null and length(btrim(body)) > 0 and not writing)),
-  add constraint outreach_drafts_subject check (channel <> 'email' or writing or status = 'rejected' or length(btrim(coalesce(subject, ''))) > 0);
+  -- An email with a body needs a subject. One Claude could not write stays empty.
+  add constraint outreach_drafts_subject check (channel <> 'email' or writing or status = 'rejected' or length(btrim(body)) = 0 or length(btrim(coalesce(subject, ''))) > 0);
 create index outreach_drafts_status_idx on public.outreach_drafts (organisation_id, created_by, status);
 
 alter table public.outreach_history
@@ -149,9 +150,13 @@ create function public.refuse_suppressed_outreach() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare reason text;
 begin
-  if tg_table_name = 'outreach_drafts' and new.status = 'rejected' then return new; end if;
+  -- Each table's own field is read only in its branch: PL/pgSQL does not short-circuit.
+  if tg_table_name = 'outreach_drafts' then
+    if new.status = 'rejected' then return new; end if;
   -- Recording that someone asked not to be contacted, or that an email bounced, is allowed.
-  if tg_table_name = 'outreach_history' and new.outcome in ('asked_no_contact', 'bounced') then return new; end if;
+  elsif (to_jsonb(new) ->> 'outcome') in ('asked_no_contact', 'bounced') then
+    return new;
+  end if;
   reason := private.suppression_reason(new.organisation_id, new.contact_id, new.company_id, new.channel);
   if reason is not null then
     raise exception 'SUPPRESSED' using errcode = 'check_violation', detail = reason;

@@ -41,26 +41,44 @@ erDiagram
   scoring_rules ||--o{ company_scores : versioned_by
 ```
 
-## Later-phase relationships
+## Phase 3 relationships
 
 ```mermaid
 erDiagram
   companies ||--o{ contacts : employs
   contacts ||--o{ contact_sources : sourced_from
+  companies ||--o{ contact_searches : searched_by
+  contact_searches ||--o{ provider_usage : spends
+  companies ||--o{ company_stage_history : moves
+  companies ||--o{ outreach_drafts : drafted_for
+  contacts ||--o{ outreach_drafts : addressed_to
+  outreach_drafts ||--o{ outreach_history : sent_as
+  companies ||--o{ tasks : needs
+  contacts ||--o{ tasks : about
+  organisations ||--o{ suppression_list : refuses
+```
+
+- `companies.stage` is the pipeline. `company_stage_history` records every move with who and why. `opportunities` stays unused until a company can have several deals.
+- `contacts.email_status` is `verified` only with `email_check = 'valid'` and a check date. `email_origin` says whether the address was found, guessed, entered or published.
+- `contacts.lawful_basis` starts as `not_assessed`. `lawful_basis_set_by` and `_at` record who decided.
+- `suppression_list` values are stored lowercased and trimmed. `private.suppression_reason()` answers for a person, company and channel; a trigger on `outreach_drafts` and `outreach_history` uses it.
+- `contact_searches` keeps checkpoints: `hunter_done`, the ranked Apollo candidates and those already revealed.
+- Only the owner of a company, or a manager, may write its contacts, drafts and tasks. The policies call `private.can_work()`.
+
+## Later-phase relationships
+
+```mermaid
+erDiagram
   projects ||--o{ project_companies : involves
   companies ||--o{ project_companies : participates
   projects ||--o{ project_signals : detected_by
   companies ||--o{ opportunities : has
   projects ||--o{ opportunities : prompts
   opportunities ||--o{ opportunity_stage_history : moves
-  companies ||--o{ outreach_drafts : drafted_for
-  outreach_drafts ||--o{ outreach_history : sent_as
-  companies ||--o{ activities : logs
-  companies ||--o{ tasks : needs
   companies ||--o{ meetings : books
 ```
 
-The later-phase tables exist from the first migration set so foreign keys and policies are settled. Nothing writes to them yet except `activities`.
+The later-phase tables exist from the first migration set so foreign keys and policies are settled. Nothing writes to these yet.
 
 ## Additions to the requested table list
 

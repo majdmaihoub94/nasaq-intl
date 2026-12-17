@@ -5,8 +5,8 @@ Updated 17 December 2026.
 | Phase | Status |
 |---|---|
 | 1. Foundation and discovery | Built, tested and deployed on Railway |
-| 2. Company intelligence | Built and tested locally. Not deployed |
-| 3. Sales workflow | Not started |
+| 2. Company intelligence | Built, tested and deployed |
+| 3. Sales workflow | Built and tested locally. Not deployed. Waits for counsel, see below |
 | 4. Project intelligence | Not started |
 | 5. Integrations and optimisation | Not started |
 
@@ -35,8 +35,24 @@ All eight deliverables are implemented: Firecrawl, website research, extraction 
 | The same evidence gives the same score | `tests/unit/scoring.test.ts`, `tests/integration/research.test.ts` |
 | Budgets, retries without paying twice, cancellation, refusals | `tests/integration/research.test.ts` |
 
+## Phase 3
+
+All eight deliverables are implemented: contacts, Apollo and Hunter, email checks, LinkedIn search links, the pipeline, tasks, outreach drafts and a phone-first Today page.
+
+| Criteria | Tests |
+|---|---|
+| Suppressed contacts cannot be drafted to, approved or recorded, in the service and in the database | `tests/integration/sales.test.ts` |
+| Guessed emails are never shown as verified; only a dated check of our own verifies | `tests/unit/sales.test.ts`, `tests/integration/sales.test.ts` |
+| Two salespeople cannot work the same company unknowingly, even at the same moment | `tests/integration/sales.test.ts` |
+| Calling hours, lawful basis, approval before sending, personal data search and deletion | `tests/integration/sales.test.ts` |
+| Contacts merge with their company; drafts follow the kept person | `tests/integration/sales.test.ts`, `companies.test.ts` |
+
+The app sends nothing. A salesperson approves a draft, sends it from their own email, phone or LinkedIn, and records what happened.
+
 ## Not yet verified
 
+- Live Apollo and Hunter requests. Both adapters follow the official documentation and are tested only against local stand-ins. Check that the Apollo key may use people search and enrichment.
+- How useful Claude's drafts are with real evidence.
 
 - A live Supabase project: real tokens, invitation emails and the session pooler. Tests use a local stand-in that signs real ES256 tokens.
 - A live Tavily search: result quality, and how well the relevance rules fit real UAE results.
@@ -53,10 +69,13 @@ All eight deliverables are implemented: Firecrawl, website research, extraction 
 - A crash between Tavily's answer and the database commit repeats that one search. Budgets count both.
 - Members belong to one organisation at a time.
 - Companies cannot be exported. Sources already record whether their licence allows it.
+- Nothing is sent or read from mailboxes. Replies are recorded by hand.
+- Contact frequency limits are not enforced, because the rules for business calls are unclear. Each record shows the last contact.
+- Calling hours follow UAE time only. Public holidays are not considered.
 
 ## Decisions waiting for Nasaq
 
-1. Legal advice on UAE telemarketing and data protection rules before Phase 3 sends anything. See [COMPLIANCE.md](COMPLIANCE.md).
+1. Legal advice on UAE telemarketing and data protection rules before salespeople use Phase 3. The safeguards are built; counsel must confirm the open questions in [COMPLIANCE.md](COMPLIANCE.md).
 2. Supabase region and data residency.
-3. Tavily, Firecrawl and Anthropic plans, and the budgets to go with them.
+3. Tavily, Firecrawl, Anthropic, Apollo and Hunter plans, and the budgets to go with them. Apollo and Hunter start with a cost of 0 per credit: set the real price under Providers and budgets.
 4. A native speaker's review of the Arabic keywords.

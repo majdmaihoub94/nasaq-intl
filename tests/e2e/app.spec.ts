@@ -185,6 +185,68 @@ test("a salesperson researches a website and judges what it found", async ({ pag
   await expect(page.locator("tbody tr")).toHaveCount(1);
 });
 
+test("a salesperson adds a contact, has a message approved and records it", async ({ page }) => {
+  await open(page, "sales", "/companies?q=juniper+sharjah");
+  await page.locator("a[data-row]").first().click();
+  const contacts = page.locator("section").filter({ has: page.getByRole("heading", { name: "Contacts", exact: true }) });
+  await expect(contacts.getByText("No contacts yet")).toBeVisible();
+  // Searching LinkedIn only opens links. Nothing is fetched.
+  await expect(contacts.getByRole("link", { name: "The company" })).toHaveAttribute("href", /linkedin\.com\/search\/results\/companies/);
+
+  await page.getByRole("button", { name: "Add contact" }).click();
+  await page.getByLabel(/^Name/).fill("Lina Example");
+  await page.getByLabel(/^Job title/).fill("Managing Director");
+  await page.getByLabel(/^Work email/).fill("lina@juniper-sharjah.ae");
+  await page.getByRole("dialog").getByRole("button", { name: "Add contact" }).click();
+  await expect(contacts.getByText("Lawful basis not recorded")).toBeVisible();
+  await expect(contacts.getByText("Not checked")).toBeVisible();
+
+  // Nobody can be written to before a lawful basis is recorded.
+  await page.getByRole("button", { name: "New message" }).click();
+  await expect(page.getByText("This person cannot be contacted on any channel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await contacts.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Lawful basis for contacting them").selectOption("legitimate_interest");
+  await page.getByLabel("Why it applies").fill("Designs villas where our systems are specified");
+  await page.getByRole("button", { name: "Save contact" }).click();
+  await expect(contacts.getByText(/Legitimate business interest: Designs villas/)).toBeVisible();
+
+  await page.getByRole("button", { name: "New message" }).click();
+  await page.getByLabel("What is it for?").fill("Introduce lighting control");
+  await page.getByRole("radio", { name: "I will" }).check();
+  await page.getByLabel("Subject").fill("Lighting control for your villas");
+  await page.getByLabel("Message").fill("Dear Lina,\nCould we talk briefly?");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByRole("link", { name: "Open in my email" })).toHaveAttribute("href", /^mailto:lina@juniper-sharjah\.ae\?subject=Lighting%20control/);
+  await page.getByRole("button", { name: "Record as sent" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Record" }).click();
+  await expect(page.getByText(/^Sent \d/)).toBeVisible();
+  await expect(page.getByText("Contacted").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByLabel("What needs doing").fill("Follow up with Lina");
+  await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click();
+  await page.goto("/today");
+  await expect(page.getByText("Follow up with Lina")).toBeVisible();
+  await page.goto("/pipeline");
+  await expect(page.getByRole("heading", { name: "Contacted (1)" })).toBeVisible();
+  await expect(page.getByText("Follow up with Lina")).toBeVisible();
+  await shot(page, "pipeline");
+
+  // A request not to be contacted stops further drafts.
+  await page.getByRole("link", { name: /Juniper Sharjah/ }).click();
+  await page.getByRole("button", { name: "Record contact" }).click();
+  await page.getByLabel("Channel").selectOption("email");
+  await page.getByLabel("Outcome").selectOption("asked_no_contact");
+  await page.getByRole("dialog").getByRole("button", { name: "Record" }).click();
+  await expect(page.getByText(/^Do not contact: Asked not to be contacted/)).toBeVisible();
+  await page.goto("/settings/do-not-contact");
+  await expect(page.getByRole("table")).toContainText("lina@juniper-sharjah.ae");
+  await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
+});
+
 test("a manager researches a selection, follows the queue and changes the scoring rules", async ({ page }) => {
   await open(page, "admin", "/companies");
   await page.getByLabel("Select all on this page").check();
@@ -250,7 +312,7 @@ test("websites can be pasted in", async ({ page }) => {
 test("settings follow the role", async ({ page }) => {
   await open(page, "sales", "/settings/segments");
   const tabs = page.getByRole("navigation", { name: "Settings" });
-  await expect(tabs.getByRole("link")).toHaveText(["Segments", "Members", "Providers and budgets", "Scoring", "Jobs"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Segments", "Members", "Providers and budgets", "Scoring", "Do not contact", "Jobs"]);
   await page.goto("/settings/audit");
   await expect(page.getByText("Only admins can read the audit log")).toBeVisible();
   await page.goto("/settings/providers");
@@ -310,7 +372,7 @@ test("pages fit a phone", async ({ browser }) => {
   const page = await context.newPage();
   await signIn(page, "admin");
   await page.waitForURL("**/today");
-  for (const path of ["/today", "/companies", "/companies/duplicates", "/discover", "/discover/new", "/discover/import", "/discover/import?type=csv", "/settings/segments", "/settings/members", "/settings/providers", "/settings/system", "/settings/audit", "/settings/discovery", "/settings/research", "/settings/scoring", "/research"]) {
+  for (const path of ["/today", "/companies", "/companies/duplicates", "/discover", "/discover/new", "/discover/import", "/discover/import?type=csv", "/settings/segments", "/settings/members", "/settings/providers", "/settings/system", "/settings/audit", "/settings/discovery", "/settings/research", "/settings/scoring", "/settings/do-not-contact", "/settings/personal-data", "/settings/personal-data?q=lina", "/pipeline?owner=all", "/research"]) {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBeLessThanOrEqual(0);
   }

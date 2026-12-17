@@ -1,6 +1,6 @@
 # Compliance notes
 
-Engineering notes, not legal advice. Have UAE counsel confirm them before Phase 3 introduces contacts and outreach.
+Engineering notes, not legal advice. Have UAE counsel confirm them before salespeople use Phase 3.
 
 ## What applies
 
@@ -28,6 +28,19 @@ A contact detail being public does not mean it may be used for marketing.
 - Deletes page text once evidence has been extracted.
 - Marks nothing as verified by itself. Only a person can.
 
-## Required before Phase 3 goes live
+## What Phase 3 does
 
-Counsel's answers to the open questions, a lawful-basis field on contacts, suppression checks in the sending path, calling-hours checks, and a personal data access and deletion procedure.
+- **Stores business contacts:** name, job title, work email, work phone and LinkedIn profile address, from a person, Apollo or Hunter. Each records where it came from, when, and under which licence note. Apollo is asked not to reveal personal emails or phone numbers. Hunter's generic addresses such as info@ are not stored as people.
+- **Lawful basis:** every contact has one, "not assessed" until a salesperson records a basis and why it applies. Nobody can be drafted to or recorded as contacted while it is not assessed. Who set it and when is kept.
+- **Do-not-contact list:** emails, phone numbers and company domains, for every channel or one. Any member can add an entry; only an admin can remove one. A database trigger refuses drafts and outreach records for anyone on it, whatever code path tries. Recording "asked not to be contacted" adds the person's email and phone, or the company's domain when no person is named. Removing a contact can add them too, so a later search cannot bring them back.
+- **Calling hours:** calls can be recorded only from 09:00 to 18:00, UAE time, and phone links are offered only then. A request not to be contacted can be recorded at any time.
+- **Nothing is sent by the app.** Drafts need an explicit approval, checked again at that moment, and are then sent by the salesperson from their own account. No mailbox, LinkedIn account or WhatsApp account is connected. LinkedIn is used only for links to profiles and searches.
+- **Claude drafts** see the company's evidence, the purpose, and the contact's name and job title. Not their email or phone. Website evidence naming other people is left out.
+- **Access and deletion:** Settings, Personal data (admins only) finds everything stored about a person by email, phone or name, and deletes their contact records, drafts and outreach notes. Outreach counts stay without the person. Their address can stay on the do-not-contact list. The audit log records the action, never the name or address.
+
+## Still open before salespeople use Phase 3
+
+1. Counsel's answers to the open questions above, especially business-to-business calls and consent for business contacts.
+2. Whether Nasaq needs telemarketing approval and must check the national Do Not Call Registry. The app has no registry check.
+3. Frequency limits for repeat calls, which the app does not enforce yet.
+4. Apollo and Hunter terms on keeping records after cancellation, and transfers outside the UAE.

@@ -38,7 +38,8 @@ export function normaliseLinkedin(input: string | null | undefined): string | nu
   }
   if (!/^([a-z]{2,3}\.)?linkedin\.com$/i.test(url.hostname)) return null;
   const slug = /^\/in\/([^/?#\s]+)\/?$/.exec(url.pathname)?.[1];
-  return slug ? `https://www.linkedin.com/in/${slug}/` : null;
+  // Profile addresses ignore case, so one spelling lets a person be recognised again.
+  return slug ? `https://www.linkedin.com/in/${slug.toLowerCase()}/` : null;
 }
 
 /** A search on LinkedIn for a person to open by hand. Nothing is fetched. */
@@ -49,6 +50,6 @@ export const fullName = (first: string | null | undefined, last: string | null |
 
 /** Keys that recognise the same person when a search finds them again. */
 export const contactKeys = (c: { email: string | null; fullName: string | null }) => ({
-  email: c.email?.toLowerCase() ?? null,
+  email: c.email?.trim().toLowerCase() || null,
   name: c.fullName ? c.fullName.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim() : null,
 });
