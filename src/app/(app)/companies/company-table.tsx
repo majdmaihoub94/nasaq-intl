@@ -70,8 +70,8 @@ export function CompanyTable({ rows, members, canAssign, canResearch }: { rows: 
   return (
     <>
       {canAssign && selected.length ? (
-        <div className="sticky top-2 z-20 mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-sm">
-          <p className="mr-2 font-medium" role="status">{selected.length} selected</p>
+        <div className="surface sticky top-[5.5rem] z-20 mb-2 flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2">
+          <p className="me-2 font-medium" role="status">{selected.length} selected</p>
           <NativeSelect value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Assign to" className="w-48">
             <option value="">Assign to…</option><option value="none">Nobody</option>
             {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -89,9 +89,9 @@ export function CompanyTable({ rows, members, canAssign, canResearch }: { rows: 
 
       <ul className="grid gap-2 md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="flex rounded-lg border bg-card">
+          <li key={r.id} className="surface flex overflow-hidden rounded-2xl">
             {canAssign ? <label className="flex w-11 shrink-0 items-start justify-center pt-3.5"><input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Select ${r.name}`} className="size-4 accent-primary" /></label> : null}
-            <Link href={`/companies/${r.id}`} className={canAssign ? "min-w-0 flex-1 py-2.5 pr-3" : "min-w-0 flex-1 px-3 py-2.5"}>
+            <Link href={`/companies/${r.id}`} className={canAssign ? "min-w-0 flex-1 py-2.5 pe-3" : "min-w-0 flex-1 px-3 py-2.5"}>
               <span className="block font-medium break-words"><CompanyName name={r.name} established={r.established} /></span>
               <span className="block truncate text-muted-foreground">{[r.segment, r.emirates].filter(Boolean).join(" · ") || r.domain || "No details yet"}</span>
               <span className="mt-1 flex flex-wrap justify-between gap-x-3"><Status value={r.stage} label={r.stageLabel} />{r.score ? <span className="tabular-nums">Priority {r.score.priority}</span> : null}<span className="text-muted-foreground">{r.owner ?? "Unassigned"}</span></span>
@@ -104,15 +104,15 @@ export function CompanyTable({ rows, members, canAssign, canResearch }: { rows: 
         <TableWrap label="Companies">
           <Table>
             <thead><tr>
-              {canAssign ? <Th className="w-9 pr-0"><input type="checkbox" aria-label="Select all on this page" className="block size-4 accent-primary" checked={selected.length === rows.length}
+              {canAssign ? <Th className="w-9 pe-0"><input type="checkbox" aria-label="Select all on this page" className="block size-4 accent-primary" checked={selected.length === rows.length}
                 ref={(el) => { if (el) el.indeterminate = selected.length > 0 && selected.length < rows.length; }}
                 onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></Th> : null}
-              <Th>Company</Th><Th className="text-right">Priority</Th><Th className="text-right">Fit</Th><Th className="text-right">Intent</Th><Th className="text-right">Contact</Th><Th>Segment</Th><Th>Emirate</Th><Th>Status</Th><Th>Salesperson</Th><Th>Added</Th>
+              <Th>Company</Th><Th className="text-end">Priority</Th><Th className="text-end">Fit</Th><Th className="text-end">Intent</Th><Th className="text-end">Contact</Th><Th>Segment</Th><Th>Emirate</Th><Th>Status</Th><Th>Salesperson</Th><Th>Added</Th>
             </tr></thead>
             <tbody ref={body} onKeyDown={onKeyDown}>
               {rows.map((r) => (
                 <tr key={r.id} data-id={r.id} className="hover:bg-accent/60 has-[input:checked]:bg-accent">
-                  {canAssign ? <Td className="pr-0"><input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Select ${r.name}`} className="mt-0.5 block size-4 accent-primary" /></Td> : null}
+                  {canAssign ? <Td className="pe-0"><input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Select ${r.name}`} className="mt-0.5 block size-4 accent-primary" /></Td> : null}
                   <Td className="max-w-80">
                     <Link data-row href={`/companies/${r.id}`} className="font-medium hover:underline"><CompanyName name={r.name} established={r.established} /></Link>
                     {r.domain && r.domain !== r.name ? <span className="block truncate text-muted-foreground">{r.domain}</span> : null}
@@ -120,10 +120,10 @@ export function CompanyTable({ rows, members, canAssign, canResearch }: { rows: 
                   </Td>
                   {r.score ? (
                     <>
-                      <Td className="text-right tabular-nums"><span className="font-medium">{r.score.priority}</span><span className="block whitespace-nowrap text-muted-foreground">{r.score.coverage}% known</span></Td>
-                      <Td className="text-right tabular-nums">{r.score.fit}</Td><Td className="text-right tabular-nums">{r.score.intent}</Td><Td className="text-right tabular-nums">{r.score.readiness}</Td>
+                      <Td className="text-end tabular-nums"><span className="font-medium">{r.score.priority}</span><span className="block whitespace-nowrap text-muted-foreground">{r.score.coverage}% known</span></Td>
+                      <Td className="text-end tabular-nums">{r.score.fit}</Td><Td className="text-end tabular-nums">{r.score.intent}</Td><Td className="text-end tabular-nums">{r.score.readiness}</Td>
                     </>
-                  ) : <Td colSpan={4} className="text-right whitespace-nowrap text-muted-foreground">Not scored</Td>}
+                  ) : <Td colSpan={4} className="text-end whitespace-nowrap text-muted-foreground">Not scored</Td>}
                   <Td className="max-w-52">{r.segment ?? <span className="text-muted-foreground">None</span>}</Td>
                   <Td>{r.emirates || <span className="text-muted-foreground">Unknown</span>}</Td>
                   <Td><Status value={r.stage} label={r.stageLabel} /></Td>

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { direction } from "@/lib/i18n";
+import { getLocale } from "./locale";
 import "./globals.css";
 
 const plex = IBM_Plex_Sans({
@@ -16,12 +18,13 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 // Every page depends on the session, and the security policy needs a fresh nonce.
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getLocale();
   return (
-    <html lang="en" className={`${plex.variable} ${plexArabic.variable}`}>
+    <html lang={locale} dir={direction(locale)} className={`${plex.variable} ${plexArabic.variable}`}>
       <body>
         {children}
-        <Toaster position="bottom-right" />
+        <Toaster position={locale === "ar" ? "bottom-left" : "bottom-right"} dir={direction(locale)} />
       </body>
     </html>
   );

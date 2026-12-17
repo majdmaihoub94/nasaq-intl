@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { claimCompanyAction, deleteCompanyAction } from "@/app/actions/companies";
 import { ActionButton } from "@/components/app/action-button";
+import { PageTabs } from "@/components/app/page-tabs";
 import { CompanyName, Empty, External, Facts, Notice, PageHeader, Panel, Section, Status } from "@/components/app/page";
 import { EMIRATE_NAMES } from "@/domain/geography";
 import { ORIGIN_LABELS, STAGE_LABELS } from "@/domain/labels";
@@ -67,15 +68,11 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
       {company.stage === "disqualified" || company.stage === "lost" ? <Notice tone="neutral" title={company.stage === "lost" ? "Lost" : "Not suitable"}>{company.stage_reason}</Notice> : null}
       <WorkingNotice owner={owner} mine={company.owner_id === actor.userId} manager={can(actor, "companies.edit_any")} contacted={sales.history[0]?.performed_at ?? null} />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="grid content-start gap-6">
-          {intelligence ? <IntelligenceSection intelligence={intelligence} evidence={evidence} latestRunId={research?.run.id ?? null} /> : null}
-          {score ? <ScoreSection score={score} evidence={evidence} people={new Map(sales.contacts.map((c) => [c.id, c.full_name ?? c.job_title ?? "a contact"]))}
-            replies={new Set(sales.history.map((h) => h.id))} /> : null}
-          <ContactsSection companyId={id} companyName={company.name} view={sales} editable={editable} claims={claims} searchProblems={contactProblems()} checkProblem={emailCheckProblem()}
-            titles={company.target_job_titles ?? []} hasDomain={Boolean(company.canonical_domain)} callingNow={callingNow} />
-          <OutreachSection companyId={id} view={sales} evidence={evidence} editable={editable} claims={claims} claudeProblem={draftingProblem()} callingNow={callingNow} />
-          <Section title="Overview">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <PageTabs label="Company sections" tabs={[
+          { value: "overview", label: "Overview", content: <>
+            {intelligence ? <IntelligenceSection intelligence={intelligence} evidence={evidence} latestRunId={research?.run.id ?? null} /> : null}
+            <Section title="Overview">
             <Panel className="p-4">
               <Facts items={[
                 ["Website", company.website_url ? <><External href={company.website_url}>{company.canonical_domain ?? company.website_url}</External>{unverified("website")}</> : null],
@@ -87,8 +84,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
               ]} />
             </Panel>
           </Section>
-
-          {company.segment_name && !intelligence ? (
+            {company.segment_name && !intelligence ? (
             <Section title="Segment guidance">
               <Panel className="p-4">
                 <p className="mb-3 text-muted-foreground">General advice for {company.segment_name}. It is not based on research into this company.</p>
@@ -99,20 +95,20 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
               </Panel>
             </Section>
           ) : null}
-
-          <EvidenceSection companyId={id} evidence={evidence} editable={editable} kinds={Object.entries(EVIDENCE_KINDS).map(([value, k]) => ({ value, label: k.label }))} />
-        </div>
-
-        <div className="grid content-start gap-6">
-          <Section title="Next step">
-            <Panel className="grid gap-4 p-4">
-              {editable ? <StageForm id={id} stage={company.stage} reason={company.stage_reason ?? ""} /> : <p className="text-muted-foreground">This company belongs to <bdi>{owner}</bdi>. Ask a manager if it should be reassigned.</p>}
-              {can(actor, "companies.assign") ? <AssignForm id={id} owner={company.owner_id ?? ""} members={memberOptions} /> : null}
-            </Panel>
-          </Section>
-          <TasksSection companyId={id} view={sales} editable={editable} members={can(actor, "tasks.assign") ? memberOptions : []} me={actor.userId} />
-          <ResearchSection companyId={id} research={research} problems={researchProblems()} hasWebsite={Boolean(company.website_url && company.canonical_domain)} editable={editable} researchedAt={company.researched_at} />
-          <Section title="Sources">
+          </> },
+          { value: "contacts", label: "Contacts and outreach", count: sales.contacts.length, content: <>
+            <ContactsSection companyId={id} companyName={company.name} view={sales} editable={editable} claims={claims} searchProblems={contactProblems()} checkProblem={emailCheckProblem()}
+            titles={company.target_job_titles ?? []} hasDomain={Boolean(company.canonical_domain)} callingNow={callingNow} />
+            <OutreachSection companyId={id} view={sales} evidence={evidence} editable={editable} claims={claims} claudeProblem={draftingProblem()} callingNow={callingNow} />
+          </> },
+          { value: "evidence", label: "Scores and evidence", count: evidence.length, content: <>
+            {score ? <ScoreSection score={score} evidence={evidence} people={new Map(sales.contacts.map((c) => [c.id, c.full_name ?? c.job_title ?? "a contact"]))}
+            replies={new Set(sales.history.map((h) => h.id))} /> : null}
+            <EvidenceSection companyId={id} evidence={evidence} editable={editable} kinds={Object.entries(EVIDENCE_KINDS).map(([value, k]) => ({ value, label: k.label }))} />
+          </> },
+          { value: "research", label: "Research and sources", content: <>
+            <ResearchSection companyId={id} research={research} problems={researchProblems()} hasWebsite={Boolean(company.website_url && company.canonical_domain)} editable={editable} researchedAt={company.researched_at} />
+            <Section title="Sources">
             <Panel><ul className="divide-y">{sources.map((s) => (
               <li key={s.id} className="px-4 py-2.5">
                 <p className="font-medium">{s.run_id ? <Link href={`/discover/runs/${s.run_id}`} className="hover:underline">{ORIGIN_LABELS[s.origin]}</Link> : ORIGIN_LABELS[s.origin]}</p>
@@ -123,18 +119,31 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
               </li>
             ))}</ul></Panel>
           </Section>
-          <Section title="Activity">
+          </> },
+          { value: "activity", label: "Activity", count: activities.length, content: <>
+            <Section title="Activity">
             {activities.length ? <Panel><ol className="divide-y">{activities.map((a) => (
               <li key={a.id} className="px-4 py-2.5"><p dir="auto">{a.summary}</p><p className="text-muted-foreground"><bdi>{a.actor_email ? personName(a.actor_name, a.actor_email) : "System"}</bdi> · {formatDateTime(a.occurred_at)}</p></li>
             ))}</ol></Panel> : <Empty title="No activity yet" />}
           </Section>
-          {can(actor, "companies.delete") ? (
+            {can(actor, "companies.delete") ? (
             <ActionButton variant="destructive" className="justify-self-start" action={deleteCompanyAction.bind(null, id)} success="Company deleted"
               confirm={{ title: "Delete this company?", body: "This permanently deletes the company, its evidence, research, scores and activity. It cannot be undone. A later search may find the company again. To stop that, mark it as not suitable instead.", button: "Delete permanently" }}>
               Delete company
             </ActionButton>
           ) : null}
-        </div>
+          </> },
+        ]} />
+
+        <aside className="grid content-start gap-5">
+          <Section title="Next step">
+            <Panel className="grid gap-4 p-4">
+              {editable ? <StageForm id={id} stage={company.stage} reason={company.stage_reason ?? ""} /> : <p className="text-muted-foreground">This company belongs to <bdi>{owner}</bdi>. Ask a manager if it should be reassigned.</p>}
+              {can(actor, "companies.assign") ? <AssignForm id={id} owner={company.owner_id ?? ""} members={memberOptions} /> : null}
+            </Panel>
+          </Section>
+          <TasksSection companyId={id} view={sales} editable={editable} members={can(actor, "tasks.assign") ? memberOptions : []} me={actor.userId} />
+        </aside>
       </div>
     </>
   );

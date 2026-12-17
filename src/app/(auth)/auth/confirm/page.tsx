@@ -10,7 +10,7 @@ export default async function ConfirmPage({ searchParams }: PageProps<"/auth/con
   const invite = type === "invite";
   return (
     <>
-      <h1 className="mb-1 text-xl font-semibold">{invite ? "Accept your invitation" : "Reset your password"}</h1>
+      <h1 className="mb-1 text-2xl font-semibold tracking-tight">{invite ? "Accept your invitation" : "Reset your password"}</h1>
       <p className="mb-4 text-muted-foreground">Continue to choose your password.</p>
       <ActionForm action={confirmLink}>
         <input type="hidden" name="token" value={typeof token_hash === "string" ? token_hash : ""} />

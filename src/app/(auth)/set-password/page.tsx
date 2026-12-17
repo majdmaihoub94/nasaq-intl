@@ -10,7 +10,7 @@ export default async function SetPasswordPage() {
   const actor = await getActor();
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold">Choose a password</h1>
+      <h1 className="mb-4 text-2xl font-semibold tracking-tight">Choose a password</h1>
       <PasswordForm name={actor?.name ?? ""} />
     </>
   );

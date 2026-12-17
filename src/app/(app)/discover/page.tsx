@@ -26,15 +26,15 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
         <Section title="Campaigns" action={<Link href={archived ? "/discover" : "/discover?archived=1"} className="text-muted-foreground hover:text-foreground hover:underline">{archived ? "Hide archived" : "Show archived"}</Link>}>
           {campaigns.length ? (
             <TableWrap label="Campaigns"><Table>
-              <thead><tr><Th>Campaign</Th><Th>Area</Th><Th>Schedule</Th><Th>Salesperson</Th><Th className="text-right">Companies found</Th><Th className="text-right">To review</Th><Th>Last run</Th></tr></thead>
+              <thead><tr><Th>Campaign</Th><Th>Area</Th><Th>Schedule</Th><Th>Salesperson</Th><Th className="text-end">Companies found</Th><Th className="text-end">To review</Th><Th>Last run</Th></tr></thead>
               <tbody>{campaigns.map((c) => (
                 <tr key={c.id} className="hover:bg-accent/60">
                   <Td className="min-w-48"><Link href={`/discover/${c.id}`} className="font-medium hover:underline"><bdi>{c.name}</bdi></Link><span className="block text-muted-foreground">{c.segment_name}</span></Td>
                   <Td className="min-w-36">{c.emirates.map((e) => EMIRATE_NAMES[e].en).join(", ")}</Td>
                   <Td>{c.status === "active" ? FREQUENCY_LABELS[c.frequency] : <Status value={c.status} label={c.status === "paused" ? "Paused" : "Archived"} />}</Td>
                   <Td>{c.assignee_email ? <bdi>{personName(c.assignee_name, c.assignee_email)}</bdi> : <span className="text-muted-foreground">None</span>}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(c.companies_found ?? 0)}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(c.to_review ?? 0)}</Td>
+                  <Td className="text-end tabular-nums">{formatNumber(c.companies_found ?? 0)}</Td>
+                  <Td className="text-end tabular-nums">{formatNumber(c.to_review ?? 0)}</Td>
                   <Td>{c.last_status ? <Status value={c.last_status} label={RUN_STATUS_LABELS[c.last_status]} /> : <span className="text-muted-foreground">Never run</span>}</Td>
                 </tr>
               ))}</tbody>
@@ -44,13 +44,13 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
         {runs.length ? (
           <Section title="Recent runs">
             <TableWrap label="Recent runs"><Table>
-              <thead><tr><Th>Run</Th><Th>Status</Th><Th className="text-right">New companies</Th><Th className="text-right">To review</Th><Th className="text-right">Credits</Th><Th>Started</Th></tr></thead>
+              <thead><tr><Th>Run</Th><Th>Status</Th><Th className="text-end">New companies</Th><Th className="text-end">To review</Th><Th className="text-end">Credits</Th><Th>Started</Th></tr></thead>
               <tbody>{runs.map((r) => (
                 <tr key={r.id} className="hover:bg-accent/60">
                   <Td className="min-w-48"><Link href={`/discover/runs/${r.id}`} className="font-medium hover:underline"><bdi>{r.campaign_name ?? (r.kind === "campaign" ? "Campaign" : ORIGIN_LABELS[r.kind])}</bdi></Link>{r.source_note ? <span className="block max-w-72 truncate text-muted-foreground"><bdi>{r.source_note}</bdi></span> : null}</Td>
                   <Td><Status value={r.status} label={RUN_STATUS_LABELS[r.status]} /></Td>
-                  <Td className="text-right tabular-nums">{formatNumber(r.created ?? 0)}</Td><Td className="text-right tabular-nums">{formatNumber(r.to_review ?? 0)}</Td>
-                  <Td className="text-right tabular-nums">{r.kind === "campaign" ? formatNumber(r.credits ?? 0) : "None"}</Td>
+                  <Td className="text-end tabular-nums">{formatNumber(r.created ?? 0)}</Td><Td className="text-end tabular-nums">{formatNumber(r.to_review ?? 0)}</Td>
+                  <Td className="text-end tabular-nums">{r.kind === "campaign" ? formatNumber(r.credits ?? 0) : "None"}</Td>
                   <Td className="whitespace-nowrap text-muted-foreground">{formatDateTime(r.created_at)}</Td>
                 </tr>
               ))}</tbody>

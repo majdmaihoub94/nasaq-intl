@@ -19,12 +19,12 @@ export default async function SegmentsPage() {
       </PageHeader>
       {segments.length ? (
         <TableWrap label="Segments"><Table>
-          <thead><tr><Th>Segment</Th><Th className="text-right">Priority</Th><Th className="text-right">English keywords</Th><Th className="text-right">Arabic keywords</Th><Th className="text-right">Companies</Th><Th>Status</Th></tr></thead>
+          <thead><tr><Th>Segment</Th><Th className="text-end">Priority</Th><Th className="text-end">English keywords</Th><Th className="text-end">Arabic keywords</Th><Th className="text-end">Companies</Th><Th>Status</Th></tr></thead>
           <tbody>{segments.map((s) => (
             <tr key={s.id} className="hover:bg-accent/60">
               <Td><Link href={`/settings/segments/${s.id}`} className="font-medium hover:underline"><bdi>{s.name}</bdi></Link></Td>
-              <Td className="text-right tabular-nums">{s.priority_weight}</Td><Td className="text-right tabular-nums">{s.keywords_en}</Td><Td className="text-right tabular-nums">{s.keywords_ar}</Td>
-              <Td className="text-right tabular-nums">{s.companies ? <Link href={`/companies?segment=${s.id}`} className="text-primary underline underline-offset-2">{formatNumber(s.companies)}</Link> : 0}</Td>
+              <Td className="text-end tabular-nums">{s.priority_weight}</Td><Td className="text-end tabular-nums">{s.keywords_en}</Td><Td className="text-end tabular-nums">{s.keywords_ar}</Td>
+              <Td className="text-end tabular-nums">{s.companies ? <Link href={`/companies?segment=${s.id}`} className="text-primary underline underline-offset-2">{formatNumber(s.companies)}</Link> : 0}</Td>
               <Td><Status value={s.is_active ? "active" : "paused"} label={s.is_active ? "In use" : "Off"} /></Td>
             </tr>
           ))}</tbody>

@@ -29,11 +29,11 @@ export function ScoringForm({ rules, editable }: { rules: ScoringRules; editable
               return (
                 <div key={id} className="flex items-center justify-between gap-3">
                   <label htmlFor={id}>{label}</label>
-                  <Input id={id} name={id} type="number" min={0} max={100} step={1} required value={Number.isNaN(values[id]) ? "" : values[id]} onChange={(e) => setValues((old) => ({ ...old, [id]: e.target.valueAsNumber }))} className="w-20 text-right" />
+                  <Input id={id} name={id} type="number" min={0} max={100} step={1} required value={Number.isNaN(values[id]) ? "" : values[id]} onChange={(e) => setValues((old) => ({ ...old, [id]: e.target.valueAsNumber }))} className="w-20 text-end" />
                 </div>
               );
             })}
-            <p className={totals[i] === 100 ? "flex justify-between text-muted-foreground" : "flex justify-between text-destructive"} role="status"><span>{totals[i] === 100 ? "Total" : "Total must be 100"}</span><span className="pr-3 tabular-nums">{totals[i]}</span></p>
+            <p className={totals[i] === 100 ? "flex justify-between text-muted-foreground" : "flex justify-between text-destructive"} role="status"><span>{totals[i] === 100 ? "Total" : "Total must be 100"}</span><span className="pe-3 tabular-nums">{totals[i]}</span></p>
           </fieldset>
         ))}
       </div>

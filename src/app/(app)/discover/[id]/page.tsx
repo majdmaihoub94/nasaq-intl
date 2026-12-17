@@ -74,12 +74,12 @@ export default async function CampaignPage({ params }: PageProps<"/discover/[id]
       <Section title="Runs" className="mt-6">
         {runs.length ? (
           <TableWrap label="Runs"><Table>
-            <thead><tr><Th>Started</Th><Th>Status</Th><Th className="text-right">New companies</Th><Th className="text-right">To review</Th><Th className="text-right">Credits</Th><Th>Note</Th></tr></thead>
+            <thead><tr><Th>Started</Th><Th>Status</Th><Th className="text-end">New companies</Th><Th className="text-end">To review</Th><Th className="text-end">Credits</Th><Th>Note</Th></tr></thead>
             <tbody>{runs.map((r) => (
               <tr key={r.id} className="hover:bg-accent/60">
                 <Td className="whitespace-nowrap"><Link href={`/discover/runs/${r.id}`} className="font-medium hover:underline">{formatDateTime(r.created_at)}</Link></Td>
                 <Td><Status value={r.status} label={RUN_STATUS_LABELS[r.status]} /></Td>
-                <Td className="text-right tabular-nums">{formatNumber(r.created ?? 0)}</Td><Td className="text-right tabular-nums">{formatNumber(r.to_review ?? 0)}</Td><Td className="text-right tabular-nums">{formatNumber(r.credits ?? 0)}</Td>
+                <Td className="text-end tabular-nums">{formatNumber(r.created ?? 0)}</Td><Td className="text-end tabular-nums">{formatNumber(r.to_review ?? 0)}</Td><Td className="text-end tabular-nums">{formatNumber(r.credits ?? 0)}</Td>
                 <Td className="text-muted-foreground">{r.error_message ?? (r.trigger === "scheduled" ? "Scheduled" : "")}</Td>
               </tr>
             ))}</tbody>

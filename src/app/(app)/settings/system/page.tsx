@@ -25,7 +25,7 @@ export default async function SystemPage() {
       {worker === "unknown" ? <Notice tone="bad" title="The job queue cannot be reached">Check REDIS_URL and the Redis service. Saved jobs start when it recovers.</Notice> : null}
       {jobs.length ? (
         <TableWrap label="Jobs"><Table>
-          <thead><tr><Th>Job</Th><Th>Status</Th><Th className="text-right">Progress</Th><Th className="text-right">Attempts</Th><Th>Started by</Th><Th>Created</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
+          <thead><tr><Th>Job</Th><Th>Status</Th><Th className="text-end">Progress</Th><Th className="text-end">Attempts</Th><Th>Started by</Th><Th>Created</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
           <tbody>{jobs.map((j) => {
             // Newest first, so only the latest job of a run can be retried.
             const subject = `${j.type}:${j.idempotency_key}`;
@@ -36,7 +36,7 @@ export default async function SystemPage() {
               <tr key={j.id}>
                 <Td className="min-w-48">{j.run_id ? <Link href={`/discover/runs/${j.run_id}`} className="font-medium hover:underline">{label}</Link> : j.research_company_id ? <Link href={`/companies/${j.research_company_id}`} className="font-medium hover:underline">{label}</Link> : label}{j.campaign_name ? <span className="block text-muted-foreground"><bdi>{j.campaign_name}</bdi></span> : null}{j.research_company ? <span className="block text-muted-foreground"><bdi>{j.research_company}</bdi></span> : null}{j.error_message ? <span className="block max-w-96 text-destructive">{j.error_message}</span> : null}</Td>
                 <Td><Status value={j.status} label={JOB_STATUS_LABELS[j.status]} /></Td>
-                <Td className="text-right tabular-nums">{j.progress_done} / {j.progress_total}</Td><Td className="text-right tabular-nums">{j.attempts} / {j.max_attempts}</Td>
+                <Td className="text-end tabular-nums">{j.progress_done} / {j.progress_total}</Td><Td className="text-end tabular-nums">{j.attempts} / {j.max_attempts}</Td>
                 <Td><bdi>{j.creator_email ? personName(j.creator_name, j.creator_email) : "Schedule"}</bdi></Td><Td className="whitespace-nowrap">{formatDateTime(j.created_at)}</Td>
                 <Td>{j.status === "dead_letter" && isLatest && (can(actor, "jobs.manage_any") || j.created_by === actor.userId) ? <ActionButton size="sm" variant="outline" action={retryJobAction.bind(null, j.id)} success="Trying again">Try again</ActionButton> : null}</Td>
               </tr>

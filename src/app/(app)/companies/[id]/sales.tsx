@@ -55,7 +55,7 @@ export function ContactsSection({ companyId, companyName, view, editable, claims
             <li key={c.id} className="grid gap-1 px-4 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-medium"><bdi>{contactName(c)}</bdi>{isDecisionRole(c.job_title) ? <span className="ml-2 font-normal text-muted-foreground">Decision-maker</span> : null}</p>
+                  <p className="font-medium"><bdi>{contactName(c)}</bdi>{isDecisionRole(c.job_title) ? <span className="ms-2 font-normal text-muted-foreground">Decision-maker</span> : null}</p>
                   {c.full_name && c.job_title ? <p dir="auto">{c.job_title}{c.role_state === "confirmed" ? <span className="text-muted-foreground"> · role confirmed</span> : null}</p> : null}
                 </div>
                 {editable ? (
@@ -143,7 +143,7 @@ export function OutreachSection({ companyId, view, evidence, editable, claims, c
               <p className="text-muted-foreground" dir="auto">{d.purpose}</p>
               {d.error_message ? <p className="text-destructive">{d.error_message}</p> : null}
               {d.body ? (
-                <div className="rounded-md border bg-muted/30 p-3">
+                <div className="rounded-xl border bg-white/70 p-3">
                   {d.subject ? <p className="mb-2 font-medium" dir="auto">{d.subject}</p> : null}
                   <p className="whitespace-pre-wrap" dir="auto">{d.body}</p>
                 </div>
@@ -188,7 +188,7 @@ export function OutreachSection({ companyId, view, evidence, editable, claims, c
 
 /** Opens the salesperson's own app. The app never sends. */
 function SendLinks({ channel, contact, subject, body, callingNow }: { channel: Channel; contact: Contact; subject: string | null; body: string; callingNow: boolean }) {
-  const link = "inline-flex h-7 items-center rounded-md border px-2.5 text-[0.8rem] hover:bg-accent max-md:h-9";
+  const link = "inline-flex h-8 items-center rounded-[10px] border border-white bg-white/75 px-3 text-[0.8rem] font-medium shadow-xs ring-1 ring-black/5 hover:bg-white max-md:h-9";
   if (channel === "email" && contact.email) return <a className={link} href={mailtoHref(contact.email, subject, body)}>Open in my email</a>;
   if (channel === "phone" && contact.phone) return callingNow ? <a className={link} href={`tel:${contact.phone}`}>Call {contact.phone}</a> : <span className="text-muted-foreground">{CALLING_RULE}</span>;
   if (channel === "whatsapp" && contact.phone) return <a className={link} href={`https://wa.me/${digits(contact.phone)}?text=${encodeURIComponent(body)}`} target="_blank" rel="noopener noreferrer">Open in WhatsApp</a>;

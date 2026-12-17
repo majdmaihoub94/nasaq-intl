@@ -52,7 +52,7 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
                           {r.stage_since ? ` · in this stage since ${formatDate(r.stage_since)}` : ""}
                         </span>
                       </span>
-                      <span className="min-w-0 sm:text-right">
+                      <span className="min-w-0 sm:text-end">
                         {r.next_task ? <span className={late ? "block truncate text-destructive" : "block truncate"} dir="auto">{r.next_task}{r.next_due ? `, ${formatDate(r.next_due)}` : ""}</span>
                           : <span className={quiet ? "block text-warning" : "block text-muted-foreground"}>No next step</span>}
                         {r.overall_priority !== null ? <span className="block text-muted-foreground tabular-nums">Priority {Math.round(r.overall_priority)}</span> : null}

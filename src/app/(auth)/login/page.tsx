@@ -13,7 +13,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   }
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold">Sign in</h1>
+      <h1 className="mb-4 text-2xl font-semibold tracking-tight">Sign in</h1>
       <SignInForm next={typeof next === "string" ? next : ""} />
       <p className="mt-4 text-muted-foreground"><Link href="/forgot-password" className="underline">Forgot your password?</Link></p>
     </>

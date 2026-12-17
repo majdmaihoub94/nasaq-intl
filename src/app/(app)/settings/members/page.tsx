@@ -20,13 +20,13 @@ export default async function MembersPage() {
       <PageHeader title="Members" />
       {problem ? <Notice title="Invitations are unavailable">{problem}</Notice> : manage ? <InviteForm /> : null}
       <TableWrap label="Members"><Table>
-        <thead><tr><Th>Name</Th><Th>Role</Th><Th>Status</Th><Th className="text-right">Companies</Th><Th>Joined</Th>{manage ? <Th><span className="sr-only">Actions</span></Th> : null}</tr></thead>
+        <thead><tr><Th>Name</Th><Th>Role</Th><Th>Status</Th><Th className="text-end">Companies</Th><Th>Joined</Th>{manage ? <Th><span className="sr-only">Actions</span></Th> : null}</tr></thead>
         <tbody>{members.map((m) => (
           <tr key={m.id}>
             <Td><span className="font-medium"><bdi>{m.full_name ?? m.email}</bdi></span>{m.user_id === actor.userId ? " (you)" : ""}{m.full_name ? <span className="block text-muted-foreground">{m.email}</span> : null}</Td>
             <Td>{ROLE_LABELS[m.role]}</Td>
             <Td><Status value={m.status} label={{ active: "Active", invited: "Invited", deactivated: "Deactivated" }[m.status]} /></Td>
-            <Td className="text-right tabular-nums">{formatNumber(m.companies ?? 0)}</Td>
+            <Td className="text-end tabular-nums">{formatNumber(m.companies ?? 0)}</Td>
             <Td className="whitespace-nowrap">{m.joined_at ? formatDate(m.joined_at) : <span className="text-muted-foreground">Not yet</span>}</Td>
             {manage ? <Td><MemberActions id={m.id} role={m.role} status={m.status} name={m.full_name ?? m.email} companies={m.companies ?? 0} /></Td> : null}
           </tr>

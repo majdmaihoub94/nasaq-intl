@@ -49,6 +49,12 @@ All eight deliverables are implemented: contacts, Apollo and Hunter, email check
 
 The app sends nothing. A salesperson approves a draft, sends it from their own email, phone or LinkedIn, and records what happened.
 
+## Design and Arabic
+
+- The interface uses the Nasaq logo colours (navy and teal) on soft white cards. Shared parts live in `src/components/app/page.tsx` and the theme in `src/app/globals.css`.
+- A company page is split into tabs: Overview, Contacts and outreach, Scores and evidence, Research and sources, Activity. Next step and Tasks stay beside them. The open tab is kept in the address (`?tab=`), and a link to evidence opens its tab.
+- The header has an English and Arabic switch, kept in a cookie. Arabic turns the whole layout right to left and translates the header, navigation and Today. Other pages keep English text in the right-to-left layout until they are translated in `src/lib/i18n.ts`. Data from providers and websites is shown as written.
+
 ## Not yet verified
 
 - Live Apollo and Hunter requests. Both adapters follow the official documentation and are tested only against local stand-ins. Check that the Apollo key may use people search and enrichment.
@@ -72,6 +78,7 @@ The app sends nothing. A salesperson approves a draft, sends it from their own e
 - Nothing is sent or read from mailboxes. Replies are recorded by hand.
 - Contact frequency limits are not enforced, because the rules for business calls are unclear. Each record shows the last contact.
 - Calling hours follow UAE time only. Public holidays are not considered.
+- Only the header, navigation and Today are in Arabic so far.
 
 ## Decisions waiting for Nasaq
 

@@ -91,11 +91,11 @@ export default async function RunPage({ params, searchParams }: PageProps<"/disc
       {queries.length ? (
         <details className="mt-6"><summary className="cursor-pointer text-base font-semibold">Searches</summary>
           <div className="mt-2"><TableWrap label="Searches"><Table>
-            <thead><tr><Th>Search</Th><Th>Status</Th><Th className="text-right">Results</Th><Th className="text-right">Credits</Th></tr></thead>
+            <thead><tr><Th>Search</Th><Th>Status</Th><Th className="text-end">Results</Th><Th className="text-end">Credits</Th></tr></thead>
             <tbody>{queries.map((q) => (
               <tr key={q.id}><Td dir="auto">{q.query}{q.error_message ? <span className="block text-destructive" dir="ltr">{q.error_message}</span> : null}</Td>
                 <Td><Status value={q.status} label={{ pending: "Waiting", done: "Done", failed: "Failed", skipped: "Skipped" }[q.status]} /></Td>
-                <Td className="text-right tabular-nums">{q.status === "done" ? q.result_count : ""}</Td><Td className="text-right tabular-nums">{q.credits ?? ""}</Td></tr>
+                <Td className="text-end tabular-nums">{q.status === "done" ? q.result_count : ""}</Td><Td className="text-end tabular-nums">{q.credits ?? ""}</Td></tr>
             ))}</tbody>
           </Table></TableWrap></div>
         </details>
