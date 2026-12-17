@@ -5,9 +5,17 @@ import { requireActor } from "@/server/auth/session";
 import type { Actor } from "@/server/auth/permissions";
 import { AppError } from "@/server/errors";
 import { log } from "@/server/log";
+import { getT } from "../locale";
 
-/** Turns every outcome into a result the form can show. Unexpected errors are logged, not shown. */
+/** Turns every outcome into a result the form can show, in the reader's language. Unexpected errors are logged, not shown. */
 export async function attempt<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
+  const result = await settle(work);
+  if (result.ok) return result;
+  const t = await getT();
+  return { ...result, error: t.message(result.error), ...(result.fieldErrors ? { fieldErrors: Object.fromEntries(Object.entries(result.fieldErrors).map(([k, v]) => [k, t.message(v)])) } : {}) };
+}
+
+async function settle<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
   try {
     return { ok: true, data: await work() };
   } catch (error) {

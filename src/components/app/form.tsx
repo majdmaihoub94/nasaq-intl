@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { useT } from "@/components/app/i18n";
 import { Button } from "@/components/ui/button";
 import type { ActionResult } from "@/lib/result";
 import { cn } from "cn";
@@ -22,6 +23,7 @@ export function ActionForm({
   className?: string;
 }) {
   const router = useRouter();
+  const t = useT();
   const [pending, start] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function ActionForm({
       try {
         result = await action(form);
       } catch {
-        result = { ok: false, code: "network", error: "The server could not be reached. Check your connection and try again." };
+        result = { ok: false, code: "network", error: t("The server could not be reached. Check your connection and try again.") };
       }
       if (result.ok) {
         setErrors({});
@@ -65,9 +67,10 @@ export function ActionForm({
 
 export function SubmitButton({ children, pendingText, ...props }: React.ComponentProps<typeof Button> & { pendingText?: string }) {
   const { pending } = useContext(FormState);
+  const t = useT();
   return (
     <Button type="submit" disabled={pending || props.disabled} {...props}>
-      {pending ? (pendingText ?? "Saving…") : children}
+      {pending ? (pendingText ?? t("Saving…")) : children}
     </Button>
   );
 }
@@ -84,13 +87,14 @@ export function Field({
   children: (control: { id: string; name: string; "aria-invalid"?: true; "aria-describedby"?: string }) => React.ReactNode;
 }) {
   const { errors } = useContext(FormState);
+  const t = useT();
   const id = useId();
   const error = errors[name];
   return (
     <div className={cn("grid content-start gap-1", className)}>
       <label htmlFor={id} className="font-medium">
         {label}
-        {optional ? <span className="font-normal text-muted-foreground"> (optional)</span> : null}
+        {optional ? <span className="font-normal text-muted-foreground"> {t("(optional)")}</span> : null}
       </label>
       {children({ id, name, ...(error ? { "aria-invalid": true as const } : {}), ...(error || hint ? { "aria-describedby": `${id}-note` } : {}) })}
       {error ? <p id={`${id}-note`} className="text-destructive">{error}</p> : hint ? <p id={`${id}-note`} className="text-muted-foreground">{hint}</p> : null}

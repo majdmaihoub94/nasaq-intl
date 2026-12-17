@@ -4,6 +4,7 @@ import { Building2, CalendarCheck, FileSearch, KanbanSquare, Search, Settings } 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
+import { useT } from "./i18n";
 
 /** A section is added here in the phase that makes it work. */
 const ITEMS = [
@@ -15,11 +16,12 @@ const ITEMS = [
   { href: "/settings", label: "Settings", icon: Settings, mobile: true },
 ];
 
-export function Nav({ placement, labels }: { placement: "top" | "bottom"; labels: Record<string, string> }) {
+export function Nav({ placement }: { placement: "top" | "bottom" }) {
   const pathname = usePathname();
+  const t = useT();
   const top = placement === "top";
   return (
-    <nav aria-label="Main" className={top ? "flex gap-1 overflow-x-auto rounded-xl bg-secondary/70 p-1" : "grid grid-cols-5"}>
+    <nav aria-label={t("Main")} className={top ? "flex gap-1 overflow-x-auto rounded-xl bg-secondary/70 p-1" : "grid grid-cols-5"}>
       {ITEMS.filter((item) => top || item.mobile).map(({ href, label, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
@@ -33,7 +35,7 @@ export function Nav({ placement, labels }: { placement: "top" | "bottom"; labels
             )}
           >
             <Icon className={cn(top ? "size-4" : "size-5", active && "text-brand-teal")} aria-hidden />
-            {labels[href] ?? label}
+            {t(label)}
           </Link>
         );
       })}

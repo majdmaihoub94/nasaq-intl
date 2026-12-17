@@ -53,7 +53,10 @@ The app sends nothing. A salesperson approves a draft, sends it from their own e
 
 - The interface uses the Nasaq logo colours (navy and teal) on soft white cards. Shared parts live in `src/components/app/page.tsx` and the theme in `src/app/globals.css`.
 - A company page is split into tabs: Overview, Contacts and outreach, Scores and evidence, Research and sources, Activity. Next step and Tasks stay beside them. The open tab is kept in the address (`?tab=`), and a link to evidence opens its tab.
-- The header has an English and Arabic switch, kept in a cookie. Arabic turns the whole layout right to left and translates the header, navigation and Today. Other pages keep English text in the right-to-left layout until they are translated in `src/lib/i18n.ts`. Data from providers and websites is shown as written.
+- The header has an English and Arabic switch, kept in a cookie. Arabic turns the whole layout right to left and translates every page: sign-in, Today, companies, the company page, pipeline, discover, import, research and settings.
+- Translations live in `src/lib/i18n/ar.ts`, keyed by the English text, with a glossary at the top so the same idea always takes the same Arabic word. Counted nouns take the Arabic form their number needs (شركة واحدة، شركتان، 3 شركات). A word with two meanings in English has a context key, such as "High|confidence".
+- Messages from the server and worker, such as errors and activity, are translated when shown, by matching them against the catalogue sentence by sentence. One not in the catalogue is shown in English.
+- Data from providers, websites and people is shown as written, isolated so it reads correctly inside Arabic text. Product names stay in Latin script and digits stay Western, as UAE business writing usually does.
 
 ## Not yet verified
 
@@ -78,11 +81,11 @@ The app sends nothing. A salesperson approves a draft, sends it from their own e
 - Nothing is sent or read from mailboxes. Replies are recorded by hand.
 - Contact frequency limits are not enforced, because the rules for business calls are unclear. Each record shows the last contact.
 - Calling hours follow UAE time only. Public holidays are not considered.
-- Only the header, navigation and Today are in Arabic so far.
+- Segment names and keywords are data and stay in the language they were entered in.
 
 ## Decisions waiting for Nasaq
 
 1. Legal advice on UAE telemarketing and data protection rules before salespeople use Phase 3. The safeguards are built; counsel must confirm the open questions in [COMPLIANCE.md](COMPLIANCE.md).
 2. Supabase region and data residency.
 3. Tavily, Firecrawl, Anthropic, Apollo and Hunter plans, and the budgets to go with them. Apollo and Hunter start with a cost of 0 per credit: set the real price under Providers and budgets.
-4. A native speaker's review of the Arabic keywords.
+4. A native speaker's review of the Arabic keywords and the interface wording.
