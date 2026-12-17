@@ -91,7 +91,9 @@ export function RemoveContact({ companyId, contactId, name }: { companyId: strin
 }
 
 export function DraftDialog({ companyId, contacts, claude, claims }: { companyId: string; contacts: (Option & { channels: Channel[] })[]; claude: string | null; claims?: boolean }) {
-  const [contactId, setContactId] = useState(contacts[0]?.id ?? "");
+  // Until someone picks, the first contact is meant, including one added after this page first rendered.
+  const [picked, setContactId] = useState<string | null>(null);
+  const contactId = picked ?? contacts[0]?.id ?? "";
   const allowed = contacts.find((c) => c.id === contactId)?.channels ?? ["whatsapp", "in_person"];
   const [channel, setChannel] = useState<Channel>(allowed[0] ?? "email");
   const [writer, setWriter] = useState<"me" | "claude">(claude ? "me" : "claude");

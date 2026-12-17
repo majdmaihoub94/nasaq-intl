@@ -215,7 +215,7 @@ test("a salesperson adds a contact, has a message approved and records it", asyn
   await page.getByLabel("What is it for?").fill("Introduce lighting control");
   await page.getByRole("radio", { name: "I will" }).check();
   await page.getByLabel("Subject").fill("Lighting control for your villas");
-  await page.getByLabel("Message").fill("Dear Lina,\nCould we talk briefly?");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Dear Lina,\nCould we talk briefly?");
   await page.getByRole("button", { name: "Save draft" }).click();
   await page.getByRole("button", { name: "Approve" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();

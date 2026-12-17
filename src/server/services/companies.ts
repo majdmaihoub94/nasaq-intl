@@ -220,7 +220,9 @@ export async function updateCompany(actor: Actor, id: string, input: z.infer<typ
 }
 
 export const stageInput = z.object({ stage: z.enum(PIPELINE), reason: blank(300) })
-  .refine((v) => !needsReason(v.stage) || v.reason, { path: ["reason"], message: "Say why" });
+  .superRefine((v, ctx) => {
+    if (needsReason(v.stage) && !v.reason) ctx.addIssue({ code: "custom", path: ["reason"], message: v.stage === "lost" ? "Say why the deal was lost" : "Say why this company is not suitable" });
+  });
 /** Stages before anyone works the company. Any other stage means someone is working it. */
 const UNWORKED: readonly Stage[] = ["discovered", "research_pending", "qualified", "disqualified"];
 

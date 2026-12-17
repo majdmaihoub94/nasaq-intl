@@ -21,7 +21,7 @@ export function ContactSettingsForm({ maxReveals }: { maxReveals: number }) {
   return (
     <ActionForm action={saveContactSettingsAction} success="Settings saved" className="grid gap-4">
       <Field label="People to reveal in each Apollo search" name="maxReveals" hint="Apollo charges a credit for each person revealed. Decision-makers are revealed first. Use 0 to rely on Hunter alone.">{(c) => <Input {...c} type="number" min={0} max={10} defaultValue={maxReveals} className="max-w-32" />}</Field>
-      <SubmitButton className="justify-self-start">Save settings</SubmitButton>
+      <SubmitButton className="justify-self-start">Save contact settings</SubmitButton>
     </ActionForm>
   );
 }
