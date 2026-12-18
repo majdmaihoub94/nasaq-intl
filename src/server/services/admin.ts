@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { z } from "zod";
 import { authorise, can, type Actor } from "@/server/auth/permissions";
-import { findOrInviteUser, invitationProblem } from "@/server/auth/admin";
+import { accountsProblem, createAccount, passwordRule, setAccountPassword } from "@/server/auth/admin";
 import { withSystem, withUser } from "@/server/db/client";
 import type { DiscoveryProvider } from "@/server/db/types";
 import { AppError, notFound } from "@/server/errors";
@@ -18,25 +18,61 @@ export async function listMembers(actor: Actor, activeOnly = false) {
     .orderBy("m.created_at").execute());
 }
 
-export const inviteInput = z.object({ email: z.email("Enter a valid email address").max(254).transform((v) => v.toLowerCase()), role: z.enum(["admin", "manager", "salesperson"]) });
+const email = z.email("Enter a valid email address").max(254).transform((v) => v.toLowerCase());
+export const memberInput = z.object({
+  fullName: z.string().trim().min(2, "Enter their name").max(120), email, password: passwordRule, role: z.enum(["admin", "manager", "salesperson"]),
+});
+export const passwordInput = z.object({ password: passwordRule });
 
-export async function inviteMember(actor: Actor, input: z.infer<typeof inviteInput>) {
+/**
+ * Whether this organisation may set the account's password. Not for someone
+ * who works in another organisation: that would let one admin sign in as
+ * another organisation's member.
+ */
+async function ownsAccount(organisationId: string, userId: string) {
+  const elsewhere = await withSystem((tx) => tx.selectFrom("organisation_members").select("id").where("user_id", "=", userId)
+    .where("organisation_id", "<>", organisationId).where("status", "<>", "deactivated").executeTakeFirst());
+  return !elsewhere;
+}
+
+/** Creates the account with the password the admin chose. The person can sign in at once; no email is sent. */
+export async function addMember(actor: Actor, input: z.infer<typeof memberInput>) {
   authorise(actor, "members.manage");
-  const problem = invitationProblem();
+  const problem = accountsProblem();
   if (problem) throw new AppError("unavailable", problem);
   const existing = await withUser(actor, (tx) => tx.selectFrom("organisation_members as m").innerJoin("profiles as p", "p.id", "m.user_id").select("m.status")
     .where("m.organisation_id", "=", actor.organisationId).where(sql`lower(p.email)`, "=", input.email).executeTakeFirst());
-  if (existing && existing.status !== "invited") {
-    throw new AppError("conflict", existing.status === "active" ? "This person is already a member." : "This person was deactivated. Reactivate them instead.");
+  if (existing?.status === "active") throw new AppError("conflict", "This person is already a member.");
+  if (existing?.status === "deactivated") throw new AppError("conflict", "This person was deactivated. Reactivate them instead.");
+  const { userId, existed } = await createAccount(input.email, input.password);
+  if (existed) {
+    if (!(await ownsAccount(actor.organisationId, userId))) throw new AppError("conflict", "This email already has an account in another organisation. Use a different email.");
+    await setAccountPassword(userId, input.password);
   }
-  const { userId, confirmed } = await findOrInviteUser(input.email);
   await withSystem(async (tx) => {
-    await tx.insertInto("profiles").values({ id: userId, email: input.email }).onConflict((c) => c.column("id").doUpdateSet({ email: input.email })).execute();
-    // Someone who already has a password can start immediately.
-    const status = confirmed ? ("active" as const) : ("invited" as const);
-    await tx.insertInto("organisation_members").values({ organisation_id: actor.organisationId, user_id: userId, role: input.role, status, invited_by: actor.userId, joined_at: confirmed ? new Date() : null })
-      .onConflict((c) => c.columns(["organisation_id", "user_id"]).doUpdateSet({ role: input.role })).execute();
-    await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "member.invite", entityType: "profile", entityId: userId, details: { role: input.role } });
+    await tx.insertInto("profiles").values({ id: userId, email: input.email, full_name: input.fullName })
+      .onConflict((c) => c.column("id").doUpdateSet({ email: input.email, full_name: input.fullName })).execute();
+    await tx.insertInto("organisation_members").values({ organisation_id: actor.organisationId, user_id: userId, role: input.role, status: "active", invited_by: actor.userId, joined_at: new Date() })
+      .onConflict((c) => c.columns(["organisation_id", "user_id"]).doUpdateSet({ role: input.role, status: "active", joined_at: new Date() })).execute();
+    await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "member.add", entityType: "profile", entityId: userId, details: { role: input.role } });
+  });
+}
+
+/** For a person who forgot their password. Someone still waiting from an old invitation becomes active. */
+export async function setMemberPassword(actor: Actor, memberId: string, input: z.infer<typeof passwordInput>) {
+  authorise(actor, "members.manage");
+  const problem = accountsProblem();
+  if (problem) throw new AppError("unavailable", problem);
+  const member = await withUser(actor, (tx) => tx.selectFrom("organisation_members").selectAll().where("organisation_id", "=", actor.organisationId).where("id", "=", memberId).executeTakeFirst());
+  if (!member) throw notFound("The member");
+  if (member.status === "deactivated") throw new AppError("conflict", "Reactivate this person before setting a password.");
+  if (!(await ownsAccount(actor.organisationId, member.user_id))) throw new AppError("conflict", "This person also works in another organisation, so only they can change their password.");
+  await setAccountPassword(member.user_id, input.password);
+  await withSystem(async (tx) => {
+    if (member.status === "invited") {
+      await tx.updateTable("organisation_members").set({ status: "active", joined_at: new Date() }).where("organisation_id", "=", actor.organisationId).where("id", "=", memberId).execute();
+    }
+    await audit(tx, { organisationId: actor.organisationId, actorId: actor.userId, action: "member.password", entityType: "profile", entityId: member.user_id });
   });
 }
 
@@ -48,7 +84,7 @@ export async function changeMember(actor: Actor, memberId: string, change: z.inf
     await withUser(actor, async (tx) => {
       const member = await tx.selectFrom("organisation_members").selectAll().where("organisation_id", "=", actor.organisationId).where("id", "=", memberId).executeTakeFirst();
       if (!member) throw notFound("The member");
-      // An invited person becomes active by accepting. Reactivating someone who never joined returns them to invited.
+      // Someone from an old invitation who never set a password stays invited until an admin sets one.
       const status = change.status === "active" && !member.joined_at ? "invited" : (change.status ?? member.status);
       await tx.updateTable("organisation_members").set({ role: change.role ?? member.role, status }).where("organisation_id", "=", actor.organisationId).where("id", "=", memberId).execute();
       if (status === "deactivated") {

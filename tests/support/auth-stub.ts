@@ -54,7 +54,26 @@ export async function startAuthStub(options: { port: number; users: StubUser[]; 
       }
     };
     const fail = (status: number, code: string): [number, unknown] => [status, { code: status, error_code: code, msg: code }];
+    const adminUser = /^\/auth\/v1\/admin\/users\/([^/]+)$/.exec(path.pathname);
+    if (method === "PUT" && adminUser) {
+      if (bearer !== SECRET_KEY) return fail(401, "not_admin");
+      const u = users.get(adminUser[1]!);
+      if (!u) return fail(404, "user_not_found");
+      if (typeof body.password === "string") u.password = body.password;
+      save();
+      return [200, view(u)];
+    }
     switch (`${method} ${path.pathname}`) {
+      case "POST /auth/v1/admin/users": {
+        if (bearer !== SECRET_KEY) return fail(401, "not_admin");
+        if (byEmail(body.email)) return fail(422, "email_exists");
+        if (String(body.password ?? "").length < 6) return fail(422, "weak_password");
+        const u = { id: randomUUID(), email: String(body.email).toLowerCase(), password: String(body.password) };
+        users.set(u.id, u);
+        await options.onUser?.(u);
+        save();
+        return [200, view(u)];
+      }
       case "GET /auth/v1/.well-known/jwks.json": return [200, { keys: [jwk] }];
       case "POST /auth/v1/token": {
         const user = path.searchParams.get("grant_type") === "password" ? byEmail(body.email) : users.get(refresh.get(String(body.refresh_token)) ?? "");

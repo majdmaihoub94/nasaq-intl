@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { passwordRule } from "@/server/auth/admin";
 import { limit } from "@/server/auth/rate-limit";
 import { activateMemberships, getUserId } from "@/server/auth/session";
 import { authClient } from "@/server/auth/supabase";
@@ -56,10 +57,11 @@ export async function requestPasswordReset(form: FormData) {
 
 export async function confirmLink(form: FormData) {
   return attempt(async () => {
-    const link = z.object({ token: z.string().min(10).max(500), type: z.enum(["invite", "recovery"]) }).safeParse({ token: text(form, "token"), type: text(form, "type") });
+    // Only password reset links. Members are added with a password, so there are no invitations to accept.
+    const link = z.object({ token: z.string().min(10).max(500), type: z.literal("recovery") }).safeParse({ token: text(form, "token"), type: text(form, "type") });
     if (!link.success) throw new AppError("invalid", "This link is not complete. Open it again from the email.");
     const { error } = await (await authClient()).auth.verifyOtp({ token_hash: link.data.token, type: link.data.type });
-    if (error) throw new AppError("invalid", link.data.type === "invite" ? "This invitation has expired or was already used. Ask an administrator for a new one." : "This link has expired or was already used. Request a new one.");
+    if (error) throw new AppError("invalid", "This link has expired or was already used. Request a new one.");
     return { redirectTo: "/set-password" };
   });
 }
@@ -68,10 +70,10 @@ export async function setPassword(form: FormData) {
   return attempt(async () => {
     const input = z.object({
       fullName: z.string().trim().min(2, "Enter your name").max(120),
-      password: z.string().min(12, "Use at least 12 characters").max(72, "Use at most 72 characters"),
+      password: passwordRule,
     }).parse({ fullName: text(form, "fullName"), password: text(form, "password") });
     const userId = await getUserId();
-    if (!userId) throw new AppError("forbidden", "Your link has expired. Open it again from the email.");
+    if (!userId) throw new AppError("forbidden", "You are signed out. Sign in again.");
     const { error } = await (await authClient()).auth.updateUser({ password: input.password });
     if (error && error.code !== "same_password") throw new AppError("invalid", error.code === "weak_password" ? "This password is too easy to guess. Choose another." : "The password could not be saved. Open the link in the email again.");
     await activateMemberships(userId, input.fullName);
