@@ -24,6 +24,7 @@ A contact detail being public does not mean it may be used for marketing.
 
 - Reads a company website only if its `robots.txt` allows it, a few pages at a time. It does not read a site's terms of use, so a site that forbids automated reading only in its terms must be left out by a person.
 - **Stores some personal data:** the names and job titles of people whom a company names on its own website, and any the team enters. They are evidence about the company, with their source, and nothing is sent to them. Deleting the company deletes them.
+- Searches Tavily for public mentions of a researched company, including its social media. Only search excerpts are used: the app never visits social media sites, and LinkedIn excerpts are discarded, keeping the link alone.
 - Sends page text and evidence to Firecrawl and Anthropic, which process it outside the UAE. **Open question:** whether PDPL transfer rules need anything further for this.
 - Deletes page text once evidence has been extracted.
 - Marks nothing as verified by itself. Only a person can.

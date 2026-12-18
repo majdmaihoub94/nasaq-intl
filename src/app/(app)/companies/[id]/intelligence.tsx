@@ -36,13 +36,14 @@ export async function IntelligenceSection({ intelligence, evidence, latestRunId 
   const { content } = intelligence;
   const disputed = new Set(evidence.filter((e) => e.verification === "disputed").map((e) => e.id));
   const sound = <T extends Point>(points: T[]) => points.filter((p) => !p.evidence.some((id) => disputed.has(id)));
-  const all = [...content.summary, ...content.relevance, ...content.services, ...content.approach, ...content.offer];
+  const all = [...content.angle, ...content.summary, ...content.signals, ...content.relevance, ...content.services, ...content.approach, ...content.offer];
   const hidden = all.length - sound(all).length;
   const points = (items: Point[]) => (
     <ul className="grid gap-1">{sound(items).map((p) => <li key={p.text}><span dir="auto">{p.text}</span><Cites ids={p.evidence} evidence={evidence} t={t} /></li>)}</ul>
   );
-  const plain = (items: string[]) => <ul className="grid list-disc gap-1 ps-4">{items.map((item) => <li key={item} dir="auto">{item}</li>)}</ul>;
+  const plain = (items: React.ReactNode[]) => <ul className="grid list-disc gap-1 ps-4">{items.map((item, i) => <li key={i} dir="auto">{item}</li>)}</ul>;
   const main: [string, React.ReactNode][] = [
+    [t("Recent signals"), sound(content.signals).length ? points(content.signals) : null],
     [t("Why it is relevant"), sound(content.relevance).length ? points(content.relevance) : null],
     [t("Suitable services"), sound(content.services).length ? (
       <ul className="grid gap-1">{sound(content.services).map((s) => <li key={s.service}><span className="font-medium">{t(SERVICE_NAMES[s.service])}.</span> <span dir="auto">{s.text}</span><Cites ids={s.evidence} evidence={evidence} t={t} /></li>)}</ul>
@@ -50,13 +51,15 @@ export async function IntelligenceSection({ intelligence, evidence, latestRunId 
     [t("Who to approach"), sound(content.approach).length ? points(content.approach) : null], [t("What to offer"), sound(content.offer).length ? points(content.offer) : null],
     [t("Next action"), content.nextAction ? <p dir="auto">{content.nextAction}</p> : null],
   ];
-  const more: [string, string[]][] = [[t("Questions to ask"), content.questions], [t("Likely objections"), content.objections], [t("Risks and unknowns"), content.risks]];
+  const objections = content.objections.map((o) => (typeof o === "string" ? o : <><span className="font-medium">{o.objection}</span><span className="block text-muted-foreground">{o.response}</span></>));
+  const more: [string, React.ReactNode[]][] = [[t("Questions to ask"), content.questions], [t("Likely objections"), objections], [t("Risks and unknowns"), content.risks]];
   const shownMore = more.filter(([, items]) => items.length);
   const moreTitles = shownMore.map(([title]) => title);
   return (
     <Section title={t("Summary")}>
       <Panel className="p-4">
         {latestRunId && intelligence.research_run_id && intelligence.research_run_id !== latestRunId ? <p className="mb-3 text-muted-foreground">{t("Written before the latest research, so parts may be out of date.")}</p> : null}
+        {sound(content.angle).length ? <div className="mb-4 rounded-lg border-s-4 border-primary bg-primary/5 px-3 py-2"><p className="font-medium">{t("Why now")}</p>{points(content.angle)}</div> : null}
         {sound(content.summary).length ? <div className="mb-4">{points(content.summary)}</div> : null}
         <dl className="grid gap-3">{main.map(([title, body]) => (
           <div key={title}><dt className="font-medium">{title}</dt><dd>{body ?? <span className="text-muted-foreground">{t("The evidence does not say.")}</span>}</dd></div>
@@ -163,7 +166,7 @@ export async function EvidenceSection({ companyId, evidence, editable, kinds }: 
                   <Td className="pe-0 text-muted-foreground tabular-nums">{i + 1}</Td>
                   <Td className="max-w-md min-w-52">
                     <span className="text-muted-foreground">{t(FIELD_LABELS[e.field] ?? e.field)}: </span><bdi>{emirate ? EMIRATE_NAMES[emirate][t.locale] : e.value}</bdi>
-                    {e.supporting_text && e.supporting_text !== e.value ? <span className="block text-muted-foreground">{e.origin === "website" ? <q dir="auto">{e.supporting_text}</q> : <bdi>{e.supporting_text}</bdi>}</span> : null}
+                    {e.supporting_text && e.supporting_text !== e.value ? <span className="block text-muted-foreground">{e.origin === "website" || e.origin === "public_web" ? <q dir="auto">{e.supporting_text}</q> : <bdi>{e.supporting_text}</bdi>}</span> : null}
                     {meaning.length ? <span className="block">{t.join(meaning)}</span> : null}
                   </Td>
                   <Td>{t(ORIGIN_LABELS[e.origin])}{e.source_url ? <span className="block max-w-40 truncate"><External href={e.source_url}><bdi dir="ltr">{e.source_url.replace(/^https?:\/\/(www\.)?/, "")}</bdi></External></span> : null}<span className="block whitespace-nowrap text-muted-foreground">{t.date(e.retrieved_at)}</span></Td>
@@ -225,7 +228,7 @@ export async function ResearchSection({ companyId, research, problems, hasWebsit
           <details>
             <summary className="cursor-pointer font-medium">{t.count(research.pages.length, "page")}</summary>
             <ul className="mt-1 grid gap-1.5">{research.pages.map((p) => (
-              <li key={p.id}><span className="flex justify-between gap-3"><External href={p.url}>{t(PAGE_KIND_LABELS[p.kind])}</External><Status value={p.status} label={t(PAGE_STATUS_LABELS[p.status])} /></span>{p.error_message ? <span className="text-muted-foreground">{t.message(p.error_message)}</span> : null}</li>
+              <li key={p.id}><span className="flex justify-between gap-3"><External href={p.url}>{t(PAGE_KIND_LABELS[p.kind])}{p.kind === "social" || p.kind === "web_mention" ? <span className="text-muted-foreground"> · <bdi dir="ltr">{p.url.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</bdi></span> : null}</External><Status value={p.status} label={t(PAGE_STATUS_LABELS[p.status])} /></span>{p.error_message ? <span className="text-muted-foreground">{t.message(p.error_message)}</span> : null}</li>
             ))}</ul>
           </details>
         ) : null}

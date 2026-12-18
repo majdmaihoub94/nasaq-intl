@@ -20,7 +20,7 @@ export const companyFilters = z.object({
   emirate: z.enum([...EMIRATES, "none"]).nullable().catch(null),
   stage: z.enum(Object.keys(STAGE_LABELS) as [keyof typeof STAGE_LABELS]).nullable().catch(null),
   owner: z.union([z.uuid(), z.literal("none"), z.literal("me")]).nullable().catch(null),
-  origin: z.enum(["tavily", "url_import", "csv_import", "manual", "website"]).nullable().catch(null),
+  origin: z.enum(["tavily", "url_import", "csv_import", "manual", "website", "public_web"]).nullable().catch(null),
   /** At least this many points. */
   fit: z.coerce.number().int().min(1).max(100).nullable().catch(null),
   intent: z.coerce.number().int().min(1).max(100).nullable().catch(null),
@@ -210,7 +210,7 @@ export async function updateCompany(actor: Actor, id: string, input: z.infer<typ
     if (segmentChanged) {
       // How well it fits was judged against the old segment, so that part is unknown again.
       await tx.updateTable("company_evidence").set({ factor: null, strength: null }).where("organisation_id", "=", actor.organisationId).where("company_id", "=", id)
-        .where("factor", "=", "customer_segment").where("origin", "=", "website").execute();
+        .where("factor", "=", "customer_segment").where("origin", "in", ["website", "public_web"]).execute();
     }
     await rescoreCompany(tx, actor.organisationId, id);
     const fields = [...changed.map(([f]) => f), ...(segmentChanged ? ["segment"] : [])];

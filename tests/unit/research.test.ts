@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { adviceSchema, groundAdvice, SERVICE_KEYS, SERVICE_NAMES } from "@/domain/research/advice";
 import { extractionSchema, looksLikeInstructions, verifyClaims, type SourcePage } from "@/domain/research/evidence";
 import { ownPage, planPages } from "@/domain/research/pages";
+import { coreName, nameFromHomePage, presenceQueries, selectMentions } from "@/domain/research/presence";
 import { parseRobots } from "@/domain/research/robots";
 import { NASAQ_SERVICES } from "@/domain/segments/defaults";
 import { resetEnvForTests, env } from "@/server/env";
@@ -109,6 +110,46 @@ describe("checking claims against the page", () => {
   });
 });
 
+describe("public sources", () => {
+  const acorn = { name: "Acorn Studio L.L.C", named: true, domain: "acorn.ae" };
+  it("searches recent mentions elsewhere, then social media, never the company's own site", () => {
+    expect(coreName("Acorn Studio L.L.C")).toBe("acorn studio");
+    expect(coreName("استوديو أكورن ش.ذ.م.م")).toBe("استوديو أكورن");
+    const [news, social] = presenceQueries(acorn);
+    expect(news).toMatchObject({ query: '"Acorn Studio L.L.C"', timeRange: "year", excludedDomains: expect.arrayContaining(["acorn.ae", "instagram.com", "linkedin.com"]) });
+    expect(social!.includedDomains).toContain("instagram.com");
+    expect(social!.excludedDomains).toEqual(["acorn.ae"]);
+    // Without a name of its own, the domain is the only safe search.
+    expect(presenceQueries({ ...acorn, named: false })[0]!.query).toBe('"acorn.ae"');
+  });
+  it("takes a name to search by from the home page only when it matches the domain", () => {
+    expect(nameFromHomePage({ title: "Home - Acorn Studio LLC", text: null }, "acornstudio.ae")).toBe("Acorn Studio LLC");
+    expect(nameFromHomePage({ title: null, text: "Welcome\n# Acorn Studio\nWe design villas" }, "acorn.ae")).toBe("Acorn Studio");
+    expect(nameFromHomePage({ title: "Best interior designers in Dubai", text: "# Luxury villas" }, "acorn.ae")).toBeNull();
+    expect(nameFromHomePage({ title: "ABC Group", text: null }, "abc.ae")).toBeNull();
+  });
+  it("keeps only results about this company, and LinkedIn as a link without its text", () => {
+    const mentions = selectMentions([
+      { title: "Acorn Studio wins villa award", url: "https://gulfnews.com/a", snippet: "Dubai's Acorn Studio won ..." },
+      { title: "Acorn Studio wins villa award", url: "https://gulfnews.com/a?ref=x", snippet: "Same article" },
+      { title: "Oak Studio opens", url: "https://news.ae/oak", snippet: "Another firm entirely" },
+      { title: "Acorn", url: "https://www.instagram.com/acornstudio/", snippet: "New majlis for a client in Jumeirah" },
+      { title: "Acorn Studio | LinkedIn", url: "https://ae.linkedin.com/company/acorn-studio", snippet: "Acorn Studio is hiring a project manager" },
+      { title: "Acorn Studio", url: "https://acorn.ae/about", snippet: "Our own page" },
+      { title: "Acorn Studio", url: "javascript:alert(1)", snippet: "Acorn Studio" },
+    ], acorn, 10);
+    expect(mentions.map((m) => [m.kind, m.url])).toEqual([
+      ["web_mention", "https://gulfnews.com/a"], ["social", "https://www.instagram.com/acornstudio/"], ["social", "https://ae.linkedin.com/company/acorn-studio"],
+    ]);
+    expect(mentions[2]).toMatchObject({ linkOnly: true, title: "", text: "" });
+  });
+  it("holds a claim from a search excerpt at medium confidence at most", () => {
+    const [claimed] = verify([{ value: "Award", quote: "Acorn Studio won the villa award" }], [{ ...page("Acorn Studio won the villa award in 2026."), origin: "public_web" }]).claims;
+    expect(claimed).toMatchObject({ confidence: "medium", origin: "public_web" });
+    expect(verify([{ value: "٢٤ فيلا", quote: "Acorn Studio won the villa award" }], [page("Acorn Studio won the villa award")]).claims[0]!.value).toBe("24 فيلا");
+  });
+});
+
 describe("grounding advice", () => {
   const evidence = new Map([[1, { id: "e1", text: "Marina Tower 24 floors" }], [2, { id: "e2", text: "Sara Haddad hello@acorn.ae" }]]);
   it("keeps cited statements and drops the rest", () => {
@@ -122,6 +163,17 @@ describe("grounding advice", () => {
     expect(intelligence.services[0]).toMatchObject({ service: "cinema", evidence: ["e1"] });
     expect(intelligence).toMatchObject({ nextAction: "", risks: ["Stage unknown"] });
     expect(dropped).toBe(6);
+  });
+  it("reads Arabic advice, its digits and objections, by the same rules", () => {
+    const { intelligence, dropped } = groundAdvice(advice({
+      angle: [{ text: "برج Marina Tower من ٢٤ طابقًا قيد التنفيذ", evidence: [1] }, { text: "برج من 30 طابقًا", evidence: [1] }],
+      signals: [{ text: "بلا مصدر", evidence: [] }], nextAction: "اتصل بالمكتب هذا الأسبوع واسأل عمّن يحدد مواصفات الإنارة",
+      objections: [{ objection: "لديهم مورد حالي", response: "نعرض مراجعة المواصفات" }, { objection: "السعر", response: "خصم 15 بالمئة" }],
+    }), evidence);
+    expect(intelligence.angle).toEqual([{ text: "برج Marina Tower من 24 طابقًا قيد التنفيذ", evidence: ["e1"] }]);
+    expect(intelligence.signals).toEqual([]);
+    expect(intelligence.objections).toEqual([{ objection: "لديهم مورد حالي", response: "نعرض مراجعة المواصفات" }]);
+    expect(dropped).toBe(3);
   });
   it("names exactly the services Nasaq offers", () => expect(SERVICE_KEYS.map((k) => SERVICE_NAMES[k])).toEqual(NASAQ_SERVICES));
 });

@@ -34,9 +34,10 @@ export const extractionSchema = z.object({
 export type Extraction = z.infer<typeof extractionSchema>;
 type RawClaim = Extraction["claims"][number];
 
-export interface SourcePage { number: number; url: string; text: string; suspicious: boolean }
+/** "public_web" is a search excerpt from another website or social media, not the company's own site. */
+export interface SourcePage { number: number; url: string; text: string; suspicious: boolean; origin?: "website" | "public_web" }
 export interface VerifiedClaim {
-  field: ClaimField; value: string; quote: string; url: string;
+  field: ClaimField; value: string; quote: string; url: string; origin: "website" | "public_web";
   confidence: (typeof CONFIDENCES)[number];
   factor: (typeof MODEL_FACTORS)[number] | null;
   strength: (typeof STRENGTHS)[number] | null;
@@ -46,7 +47,9 @@ export interface VerifiedClaim {
 }
 
 /** Letters and digits only, in one case. Markdown, punctuation and line breaks differ between a page and a quotation of it. */
-const fold = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\]\([^)]*\)/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const fold = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\]\([^)]*\)/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Arabic-Indic digits as Western ones, so that figures can be compared. */
+export const westernDigits = (text: string) => text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String((d.charCodeAt(0) & 0xf) % 10));
 const digits = (text: string) => text.replace(/\D/g, "");
 
 const INSTRUCTION = new RegExp([
@@ -78,7 +81,7 @@ function verifyOne(claim: RawClaim, pages: Map<number, SourcePage & { folded: st
   // One or two words cannot carry a judgement about a sale.
   if (scored && folded.split(" ").length < 3) return null;
 
-  let value = claim.value.trim().replace(/\s+/g, " ").slice(0, 500);
+  let value = westernDigits(claim.value).trim().replace(/\s+/g, " ").slice(0, 500);
   if (!value) return null;
   if (claim.field === "email") {
     const email = normaliseEmail(value);
@@ -105,9 +108,12 @@ function verifyOne(claim: RawClaim, pages: Map<number, SourcePage & { folded: st
 
   const aboutProject = claim.field === "project" || claim.factor === "active_project" || claim.factor === "procurement";
   const ownAddress = claim.field !== "email" || value.endsWith(`@${context.domain}`) || value.endsWith(`.${context.domain}`);
+  const origin = page.origin ?? "website";
+  // Someone else's account of the company, or a post nobody can tie to it for certain, is never more than medium.
+  const capped = !ownAddress || origin === "public_web";
   return {
-    field: claim.field, value, quote: quote.slice(0, 400), url: page.url,
-    confidence: page.suspicious ? "low" : ownAddress ? claim.confidence : claim.confidence === "high" ? "medium" : claim.confidence,
+    field: claim.field, value, quote: quote.slice(0, 400), url: page.url, origin,
+    confidence: page.suspicious ? "low" : !capped ? claim.confidence : claim.confidence === "high" ? "medium" : claim.confidence,
     factor: scored ? (claim.factor as VerifiedClaim["factor"]) : null,
     strength: scored ? (claim.strength as VerifiedClaim["strength"]) : null,
     projectStage: aboutProject ? claim.projectStage : null,

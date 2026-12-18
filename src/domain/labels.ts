@@ -19,7 +19,7 @@ export const DRAFT_STATUS_LABELS = { draft: "Draft", approved: "Approved", rejec
 export const TASK_STATUS_LABELS = { open: "Open", done: "Done", cancelled: "Cancelled" } as const;
 export const CONTACT_ORIGIN_LABELS = { verified_professional: "Verified professional", unverified: "Unverified", public_company: "Company website", licensed_provider: "Contact provider", manual: "Entered by a person" } as const;
 
-export const ORIGIN_LABELS = { tavily: "Tavily search", url_import: "URL import", csv_import: "CSV import", manual: "Entered manually", website: "Company website" } as const;
+export const ORIGIN_LABELS = { tavily: "Tavily search", url_import: "URL import", csv_import: "CSV import", manual: "Entered manually", website: "Company website", public_web: "Public web and social media" } as const;
 export const ROLE_LABELS = { admin: "Admin", manager: "Manager", salesperson: "Salesperson" } as const;
 export const RUN_STATUS_LABELS = { queued: "Queued", running: "Running", completed: "Completed", partial: "Partly completed", failed: "Failed", cancelled: "Cancelled" } as const;
 export const JOB_STATUS_LABELS = { queued: "Queued", running: "Running", retrying: "Waiting to retry", succeeded: "Succeeded", partial: "Partly completed", cancelled: "Cancelled", dead_letter: "Failed" } as const;
@@ -46,6 +46,6 @@ export const PROJECT_STAGE_LABELS = {
   concept: "Concept", architecture: "Architecture", interior_design: "Interior design", technical_specification: "Technical specification", mep_design: "MEP design", procurement: "Procurement",
   construction: "Construction", finishing: "Finishing", handover: "Handover", completed: "Completed", unknown: "Stage unknown",
 } as const;
-export const PAGE_KIND_LABELS = { home: "Home", about: "About", services: "Services", portfolio: "Portfolio", project: "Project", contact: "Contact", team: "Team", news: "News", careers: "Careers" } as const;
+export const PAGE_KIND_LABELS = { home: "Home", about: "About", services: "Services", portfolio: "Portfolio", project: "Project", contact: "Contact", team: "Team", news: "News", careers: "Careers", web_mention: "Public mention", social: "Social media" } as const;
 export const PAGE_STATUS_LABELS = { pending: "Waiting", fetched: "Read", failed: "Not read", skipped: "Skipped" } as const;
 export const TRIGGER_LABELS = { manual: "Requested", bulk: "Bulk request", automatic: "Automatic" } as const;

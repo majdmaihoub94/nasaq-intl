@@ -1,6 +1,6 @@
 # Progress
 
-Updated 17 December 2026.
+Updated 18 December 2026.
 
 | Phase | Status |
 |---|---|
@@ -58,7 +58,16 @@ The app sends nothing. A salesperson approves a draft, sends it from their own e
 - Messages from the server and worker, such as errors and activity, are translated when shown, by matching them against the catalogue sentence by sentence. One not in the catalogue is shown in English.
 - Data from providers, websites and people is shown as written, isolated so it reads correctly inside Arabic text. Product names stay in Latin script and digits stay Western, as UAE business writing usually does.
 
+## Research in Arabic and public sources
+
+- Advice is written in Arabic, as a senior salesperson's briefing: why now, recent signals, the way in, the offer, objections with replies, risks and questions. Filler and marketing phrases are banned in the prompt, and every statement still needs cited evidence.
+- Evidence values are written in Arabic, except names, which stay as the source writes them. Quotes stay exactly as the page has them.
+- Research also searches news, directories and social media from the last year with Tavily, because company websites are often out of date. See step 4 of the research flow in [ARCHITECTURE.md](ARCHITECTURE.md).
+- Advice written before this change still shows, without the new sections.
+
 ## Not yet verified
+
+- The quality of Arabic advice and of public search results with live Claude and Tavily requests.
 
 - Live Apollo and Hunter requests. Both adapters follow the official documentation and are tested only against local stand-ins. Check that the Apollo key may use people search and enrichment.
 - How useful Claude's drafts are with real evidence.
@@ -70,7 +79,8 @@ The app sends nothing. A salesperson approves a draft, sends it from their own e
 
 ## Known limits
 
-- Research needs a company website. Directories and social profiles are not read.
+- Research needs a company website. Public sources are reached only through Tavily's search excerpts, not by visiting those sites. LinkedIn is linked, never read.
+- A public excerpt is matched to the company by its name or domain. Two companies with the same name can still be confused, so such claims stay at medium confidence.
 - A quote proves that a page says something, not that it is true.
 - Text inside images and PDF files is not read.
 - Changing a company's segment does not rewrite its advice. Research it again.

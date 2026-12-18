@@ -6,10 +6,12 @@ import { ProviderError } from "@/domain/providers/errors";
 import { adviceSchema, groundAdvice } from "@/domain/research/advice";
 import { extractionSchema, looksLikeInstructions, verifyClaims, type SourcePage } from "@/domain/research/evidence";
 import { ownPage, planPages } from "@/domain/research/pages";
+import { nameFromHomePage, originOf, presenceQueries, selectMentions } from "@/domain/research/presence";
 import { withSystem, type Tx } from "@/server/db/client";
 import type { BackgroundJobs, CompanyResearchRuns, RunStatus } from "@/server/db/types";
 import { log } from "@/server/log";
 import { claude, CLAUDE_MODEL, estimateCents } from "@/server/providers/ai/claude";
+import { tavily } from "@/server/providers/discovery/tavily";
 import { ADVICE_SYSTEM, EXTRACTION_SYSTEM, PROMPT_VERSION } from "@/server/providers/ai/prompts";
 import { firecrawl } from "@/server/providers/web/firecrawl";
 import { fetchRobots } from "@/server/providers/web/robots";
@@ -100,7 +102,8 @@ export function researchHandler(redis: Redis): JobHandler {
         const total = pages.length + 2;
         let done = pages.filter((p) => p.status !== "pending").length;
         await progress(done, total);
-        for (const page of pages.filter((p) => p.status === "pending")) {
+        // Search excerpts are stored as they arrive. Only the company's own pages are fetched.
+        for (const page of pages.filter((p) => p.status === "pending" && originOf(p.kind) === "website")) {
           const settlePage = (tx: Tx, values: Partial<Pick<typeof page, "status" | "http_status" | "title" | "content" | "suspicious" | "error_message" | "retrieved_at">>) =>
             tx.updateTable("company_research_pages").set(values).where("organisation_id", "=", organisationId).where("id", "=", page.id).execute();
           try {
@@ -132,9 +135,13 @@ export function researchHandler(redis: Redis): JobHandler {
         }
         pages = await withSystem(pagesOf);
       }
+      if (!run.searched_at) {
+        await searchPublicPresence(redis, context, run, domain);
+        pages = await withSystem(pagesOf);
+      }
 
       const read = pages.filter((p) => p.status === "fetched" && p.content);
-      if (!read.length) throw new ResearchStop("unreadable", pages.find((p) => p.error_message)?.error_message ?? "No page could be read.");
+      if (!read.length) throw new ResearchStop("unreadable", pages.find((p) => p.error_message && originOf(p.kind) === "website")?.error_message ?? "No page could be read.");
       await extract(redis, context, run, domain, read, pages.filter((p) => p.http_status === 404 || p.http_status === 410).map((p) => p.url));
       await progress(pages.length + 1, pages.length + 2);
     }
@@ -178,7 +185,7 @@ export function researchHandler(redis: Redis): JobHandler {
 async function companyContext(organisationId: string, companyId: string) {
   return withSystem(async (tx) => {
     const company = await tx.selectFrom("companies as c").leftJoin("customer_segments as s", "s.id", "c.segment_id")
-      .select(["c.name", "c.canonical_domain", "s.name as segment", "s.qualification_criteria", "s.relevant_services", "s.target_job_titles", "s.partnership_opportunities", "s.outreach_approach"])
+      .select(["c.name", "c.name_established", "c.canonical_domain", "s.name as segment", "s.qualification_criteria", "s.relevant_services", "s.target_job_titles", "s.partnership_opportunities", "s.outreach_approach"])
       .where("c.organisation_id", "=", organisationId).where("c.id", "=", companyId).executeTakeFirstOrThrow();
     const segments = await tx.selectFrom("customer_segments").select("name").where("organisation_id", "=", organisationId).where("is_active", "=", true).orderBy("name").execute();
     return { company, segments: segments.map((s) => s.name) };
@@ -187,10 +194,10 @@ async function companyContext(organisationId: string, companyId: string) {
 
 async function extract(redis: Redis, context: JobContext, run: Run, domain: string, read: { url: string; kind: string; title: string | null; content: string | null; suspicious: boolean; retrieved_at: Date | null }[], gone: string[]) {
   const { company, segments } = await companyContext(run.organisation_id, run.company_id);
-  const pages: SourcePage[] = read.map((p, i) => ({ number: i + 1, url: p.url, text: [p.title, p.content].filter(Boolean).join("\n"), suspicious: p.suspicious }));
-  const data = { pages: read.map((p, i) => ({ page: i + 1, kind: p.kind, url: p.url, text: pages[i]!.text })) };
+  const pages: SourcePage[] = read.map((p, i) => ({ number: i + 1, url: p.url, text: [p.title, p.content].filter(Boolean).join("\n"), suspicious: p.suspicious, origin: originOf(p.kind) }));
+  const data = { pages: read.map((p, i) => ({ page: i + 1, kind: p.kind, source: pages[i]!.origin === "website" ? "company website" : "search excerpt", url: p.url, text: pages[i]!.text })) };
   const task = [
-    "Read the pages of one company's website and record what they say.",
+    `Read what is published about one company, ${company.name} (${domain}), on its website and elsewhere, and record what it says.`,
     company.segment ? `Its target segment is "${company.segment}".${company.qualification_criteria?.length ? ` A good match: ${company.qualification_criteria.join("; ")}.` : ""}` : "It has no target segment yet.",
     `Segments to choose from: ${segments.map((s) => `"${s}"`).join(", ")}.`,
   ].join("\n");
@@ -202,7 +209,7 @@ async function extract(redis: Redis, context: JobContext, run: Run, domain: stri
     (r) => aiSettlement(r.usage),
     async (tx, { output }) => {
       const { claims, rejected } = verifyClaims(output, pages, { domain, segments });
-      await storeFindings(tx, { id: run.id, organisationId: run.organisation_id, companyId: run.company_id }, { claims, gone, read: read.map((p) => ({ url: p.url, retrievedAt: p.retrieved_at ?? new Date() })) });
+      await storeFindings(tx, { id: run.id, organisationId: run.organisation_id, companyId: run.company_id }, { claims, gone, read: read.map((p) => ({ url: p.url, retrievedAt: p.retrieved_at ?? new Date(), origin: originOf(p.kind) })) });
       await tx.updateTable("company_research_runs").set({ extracted_at: new Date(), claims_kept: claims.length, claims_rejected: rejected }).where("organisation_id", "=", run.organisation_id).where("id", "=", run.id).execute();
       // The quotations are kept. The pages themselves are not needed any more.
       await tx.updateTable("company_research_pages").set({ content: null }).where("organisation_id", "=", run.organisation_id).where("run_id", "=", run.id).execute();
@@ -211,12 +218,19 @@ async function extract(redis: Redis, context: JobContext, run: Run, domain: stri
 }
 
 const MAX_ADVICE_EVIDENCE = 80;
+const siteOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+};
 const IDENTITY = new Set(["name", "website", "phone", "email", "address", "emirate"]);
 
 async function advise(redis: Redis, context: JobContext, run: Run) {
   const { company } = await companyContext(run.organisation_id, run.company_id);
   const evidence = await withSystem((tx) => tx.selectFrom("company_evidence")
-    .select(["id", "field", "value", "supporting_text", "confidence", "verification", "strength", "project_stage", "origin", sql<string | null>`to_char(stated_on, 'YYYY-MM-DD')`.as("stated_on")])
+    .select(["id", "field", "value", "supporting_text", "source_url", "confidence", "verification", "strength", "project_stage", "origin", sql<string | null>`to_char(stated_on, 'YYYY-MM-DD')`.as("stated_on"), sql<string>`to_char(retrieved_at, 'YYYY-MM-DD')`.as("retrieved_on")])
     .where("organisation_id", "=", run.organisation_id).where("company_id", "=", run.company_id).where("superseded_at", "is", null).where("verification", "<>", "disputed").where("confidence", "<>", "low")
     .orderBy(sql`factor is null`).orderBy("confidence", "desc").orderBy("retrieved_at", "desc").orderBy("id").limit(MAX_ADVICE_EVIDENCE).execute());
   // Knowing only how to reach a company is nothing to advise on, and asking would still cost money.
@@ -225,7 +239,7 @@ async function advise(redis: Redis, context: JobContext, run: Run) {
     company: { name: company.name, website: company.canonical_domain },
     evidence: evidence.map((e, i) => ({
       number: i + 1, kind: FIELD_LABELS[e.field] ?? e.field, value: e.value, quote: e.supporting_text, confidence: e.confidence, verification: e.verification,
-      source: e.origin, ...(e.strength ? { meaning: e.strength } : {}), ...(e.project_stage ? { projectStage: e.project_stage } : {}), ...(e.stated_on ? { stated: e.stated_on.replace(/-01(?:-01)?$/, "") } : {}),
+      source: e.origin, ...(e.source_url ? { site: siteOf(e.source_url) } : {}), retrieved: e.retrieved_on, ...(e.strength ? { meaning: e.strength } : {}), ...(e.project_stage ? { projectStage: e.project_stage } : {}), ...(e.stated_on ? { stated: e.stated_on.replace(/-01(?:-01)?$/, "") } : {}),
     })),
   };
   const task = ["Prepare a salesperson for a first conversation with this company.", company.segment ? [
@@ -254,4 +268,51 @@ async function advise(redis: Redis, context: JobContext, run: Run) {
     if (error instanceof ProviderError && error.kind === "invalid") throw new ResearchStop("invalid", `The evidence was saved, but no advice was written. ${error.message}.`);
     throw error;
   }
+}
+
+const PUBLIC_MENTIONS = 12;
+const PUBLIC_SNIPPET = 1_500;
+
+/**
+ * Searches news, directories and social media for the company, because a
+ * website is often years out of date. Tavily reads those sites, not this
+ * application. LinkedIn results are kept as links only. A failed or
+ * unaffordable search leaves the research to the website.
+ */
+async function searchPublicPresence(redis: Redis, context: JobContext, run: Run, domain: string) {
+  const done = () => withSystem((tx) => tx.updateTable("company_research_runs").set({ searched_at: new Date() }).where("organisation_id", "=", run.organisation_id).where("id", "=", run.id).execute());
+  if (tavily.configurationProblem()) return done();
+  const { company } = await companyContext(run.organisation_id, run.company_id);
+  const home = company.name_established ? null : await withSystem((tx) => tx.selectFrom("company_research_pages").select(["title", "content"])
+    .where("organisation_id", "=", run.organisation_id).where("run_id", "=", run.id).where("kind", "=", "home").where("status", "=", "fetched").executeTakeFirst());
+  const guessed = home ? nameFromHomePage({ title: home.title, text: home.content }, domain) : null;
+  const who = { name: guessed ?? company.name, named: company.name_established || guessed !== null, domain };
+  for (const query of presenceQueries(who)) {
+    try {
+      const outcome = await metered(redis, context, { provider: "tavily", operation: "search", credits: tavily.estimateCredits(query.depth), researchRunId: run.id },
+        (signal) => tavily.search({ ...query, language: "en", snippetLength: PUBLIC_SNIPPET }, signal),
+        (r) => ({ actualCredits: r.actualCredits, httpStatus: r.httpStatus, requestId: r.requestId }),
+        async (tx, response) => {
+          const mentions = selectMentions(response.items, who, PUBLIC_MENTIONS);
+          if (!mentions.length) return;
+          const { last } = await tx.selectFrom("company_research_pages").select(sql<number>`coalesce(max(position), -1)`.as("last"))
+            .where("organisation_id", "=", run.organisation_id).where("run_id", "=", run.id).executeTakeFirstOrThrow();
+          const now = new Date();
+          await tx.insertInto("company_research_pages").values(mentions.map((m, i) => ({
+            organisation_id: run.organisation_id, company_id: run.company_id, run_id: run.id, position: last + 1 + i, kind: m.kind, url: m.url, retrieved_at: now,
+            ...(m.linkOnly ? { status: "failed" as const, error_message: "LinkedIn is linked, never read." }
+              : { status: "fetched" as const, title: m.title || null, content: m.text, suspicious: looksLikeInstructions(`${m.title}\n${m.text}`) }),
+          }))).onConflict((c) => c.doNothing()).execute();
+        });
+      if ("stop" in outcome) {
+        log.info("Public sources were not searched", { runId: run.id, stop: outcome.stop });
+        break;
+      }
+    } catch (error) {
+      if (!(error instanceof ProviderError)) throw error;
+      log.warn("Public sources could not be searched, so only the website is read", { runId: run.id, kind: error.kind });
+      break;
+    }
+  }
+  await done();
 }
