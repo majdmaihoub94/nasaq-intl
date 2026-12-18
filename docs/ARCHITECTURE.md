@@ -114,9 +114,10 @@ sequenceDiagram
 1. Check the Claude budget, then `robots.txt`.
 2. Ask Firecrawl for the site's links (1 credit) and choose pages by usefulness, up to the limit in Settings.
 3. Read each page (1 credit). Each page commits on its own, so a retry does not buy it twice.
-4. Claude extracts claims. Code checks them, stores evidence and deletes the page text in one transaction.
-5. Recalculate the score.
-6. Claude writes the advice from the stored evidence only. If this step fails, the evidence and score remain and the research ends as partial.
+4. Search public sources with Tavily (3 credits): mentions from the last year anywhere except the company's site, then its social media. Code keeps only results that name the company or its domain. Excerpts are stored as pages of kind `web_mention` or `social`. LinkedIn results are kept as links and their text is dropped. A failed or unaffordable search leaves the research to the website. `searched_at` stops a retry from paying again.
+5. Claude extracts claims from the website and the excerpts together. Code checks them, stores evidence and deletes the page text in one transaction.
+6. Recalculate the score. Claims from public sources are stored with origin `public_web`, at medium confidence at most, and never fill in the company's name, segment, emirate or contact details.
+7. Claude writes the advice in Arabic from the stored evidence only, weighing recent public evidence above undated website text. If this step fails, the evidence and score remain and the research ends as partial.
 
 ## Contact search flow
 

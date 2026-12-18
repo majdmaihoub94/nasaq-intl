@@ -26,7 +26,7 @@ describe("migrations", () => {
     await migrate({ connectionString: inject("databaseUrl") }, path.resolve("supabase/migrations"), (l: string) => lines.push(l));
     const client = new pg.Client({ connectionString: inject("databaseUrl") });
     await client.connect();
-    expect((await client.query("select count(*)::int n from supabase_migrations.schema_migrations")).rows[0].n).toBe(9);
+    expect((await client.query("select count(*)::int n from supabase_migrations.schema_migrations")).rows[0].n).toBe(10);
     await client.end();
   });
 });

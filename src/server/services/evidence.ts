@@ -10,10 +10,10 @@ import { audit, recordActivity } from "@/server/repositories/audit";
 import { requireEditable } from "./companies";
 import { rescoreCompany } from "./scoring";
 
-interface ReadPage { url: string; retrievedAt: Date }
+interface ReadPage { url: string; retrievedAt: Date; origin: "website" | "public_web" }
 
 /**
- * Stores what a reading of the website found. Claims from the same pages are
+ * Stores what a reading of the website and of public sources found. Claims from the same pages are
  * replaced, claims from pages that were not read again stay, and a person's
  * judgement of an unchanged claim is kept.
  */
@@ -27,7 +27,7 @@ export async function storeFindings(
 
   const earlier = await tx.selectFrom("company_evidence")
     .select(["id", "field", "value", "factor", "strength", "project_stage", "source_url", "verification", "verified_by", "verified_at", "superseded_at"])
-    .where("organisation_id", "=", organisationId).where("company_id", "=", companyId).where("origin", "=", "website").orderBy("created_at", "desc").execute();
+    .where("organisation_id", "=", organisationId).where("company_id", "=", companyId).where("origin", "in", ["website", "public_web"]).orderBy("created_at", "desc").execute();
   const judged = new Map<string, (typeof earlier)[number]>();
   for (const row of earlier) if (row.verification !== "unverified" && !judged.has(claimKey(row.field, row.value))) judged.set(claimKey(row.field, row.value), row);
   const keys = new Set(found.claims.map((c) => claimKey(c.field, c.value)));
@@ -38,7 +38,7 @@ export async function storeFindings(
   const sources = new Map<string, { id: string; retrievedAt: Date }>();
   for (const page of found.read) {
     if (!found.claims.some((c) => c.url === page.url)) continue;
-    const { id } = await tx.insertInto("company_sources").values({ organisation_id: organisationId, company_id: companyId, origin: "website", source_url: page.url, retrieved_at: page.retrievedAt })
+    const { id } = await tx.insertInto("company_sources").values({ organisation_id: organisationId, company_id: companyId, origin: page.origin, source_url: page.url, retrieved_at: page.retrievedAt })
       .onConflict((c) => c.columns(["company_id", "origin", "run_id", "source_url"]).doUpdateSet({ retrieved_at: page.retrievedAt })).returning("id").executeTakeFirstOrThrow();
     sources.set(page.url, { id, retrievedAt: page.retrievedAt });
   }
@@ -51,7 +51,7 @@ export async function storeFindings(
       const keep = before && (before.verification === "disputed" || (before.factor === c.factor && before.strength === c.strength && before.project_stage === c.projectStage)) ? before : null;
       return {
         organisation_id: organisationId, company_id: companyId, source_id: source.id, research_run_id: run.id, field: c.field, value: c.value, supporting_text: c.quote, source_url: c.url,
-        origin: "website" as const, confidence: c.confidence, retrieved_at: source.retrievedAt, factor: c.factor, strength: c.strength, project_stage: c.projectStage, stated_on: c.statedOn,
+        origin: c.origin, confidence: c.confidence, retrieved_at: source.retrievedAt, factor: c.factor, strength: c.strength, project_stage: c.projectStage, stated_on: c.statedOn,
         ...(keep ? { verification: keep.verification, verified_by: keep.verified_by, verified_at: keep.verified_at } : {}),
       };
     })).execute();
@@ -59,7 +59,8 @@ export async function storeFindings(
 
   // Fills gaps only, and never from a claim that is weak or that someone has disputed.
   const order = { high: 0, medium: 1, low: 2 } as const;
-  const best = (field: string) => found.claims.filter((c) => c.field === field && c.confidence !== "low" && judged.get(claimKey(c.field, c.value))?.verification !== "disputed")
+  // Only the company's own website speaks for its name, segment and contact details.
+  const best = (field: string) => found.claims.filter((c) => c.field === field && c.origin === "website" && c.confidence !== "low" && judged.get(claimKey(c.field, c.value))?.verification !== "disputed")
     .sort((a, b) => order[a.confidence] - order[b.confidence])[0]?.value ?? null;
   const name = company.name_established ? null : best("name");
   const segment = company.segment_id ? null : best("segment");
@@ -68,7 +69,7 @@ export async function storeFindings(
     researched_at: new Date(), phone: company.phone ?? best("phone"), email: company.email ?? best("email"), description: company.description ?? best("description"),
     ...(segmentId ? { segment_id: segmentId } : {}), ...(name ? { name, name_normalised: normaliseName(name), name_established: true } : {}),
   }).where("organisation_id", "=", organisationId).where("id", "=", companyId).execute();
-  const emirates = found.claims.flatMap((c) => (c.field === "emirate" && c.confidence !== "low" ? (parseEmirate(c.value) ?? []) : []));
+  const emirates = found.claims.flatMap((c) => (c.field === "emirate" && c.origin === "website" && c.confidence !== "low" ? (parseEmirate(c.value) ?? []) : []));
   if (emirates.length) {
     await tx.insertInto("company_locations").values(emirates.map((emirate) => ({ organisation_id: organisationId, company_id: companyId, emirate }))).onConflict((c) => c.doNothing()).execute();
   }

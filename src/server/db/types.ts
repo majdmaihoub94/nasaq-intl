@@ -23,7 +23,7 @@ export type ConfidenceLevel = "high" | "low" | "medium";
 
 export type ContactOrigin = "licensed_provider" | "manual" | "public_company" | "unverified" | "verified_professional";
 
-export type DataOrigin = "csv_import" | "manual" | "tavily" | "url_import" | "website";
+export type DataOrigin = "csv_import" | "manual" | "public_web" | "tavily" | "url_import" | "website";
 
 export type DiscoveryProvider = "anthropic" | "apollo" | "firecrawl" | "hunter" | "tavily";
 
@@ -81,7 +81,7 @@ export type PipelineStage = "contact_identified" | "contacted" | "discovered" | 
 
 export type ProjectStage = "architecture" | "completed" | "concept" | "construction" | "finishing" | "handover" | "interior_design" | "mep_design" | "procurement" | "technical_specification" | "unknown";
 
-export type ResearchPageKind = "about" | "careers" | "contact" | "home" | "news" | "portfolio" | "project" | "services" | "team";
+export type ResearchPageKind = "about" | "careers" | "contact" | "home" | "news" | "portfolio" | "project" | "services" | "social" | "team" | "web_mention";
 
 export type ResearchPageStatus = "failed" | "fetched" | "pending" | "skipped";
 
@@ -280,6 +280,7 @@ export interface CompanyResearchRuns {
   max_pages: number;
   organisation_id: string;
   requested_by: string | null;
+  searched_at: Timestamp | null;
   started_at: Timestamp | null;
   status: Generated<RunStatus>;
   stop_reason: string | null;

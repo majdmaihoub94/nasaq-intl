@@ -9,7 +9,7 @@ export interface ClaudeCall { kind: "extract" | "advise"; system: string; data: 
 export const claim = (over: Partial<Extraction["claims"][number]>): Extraction["claims"][number] => ({
   field: "description", value: "x", quote: "x", page: 1, confidence: "high", factor: "none", strength: "none", projectStage: "unknown", statedDate: "", ...over,
 });
-export const advice = (over: Partial<Advice> = {}): Advice => ({ summary: [], relevance: [], services: [], approach: [], offer: [], nextAction: "", objections: [], risks: [], questions: [], ...over });
+export const advice = (over: Partial<Advice> = {}): Advice => ({ angle: [], summary: [], signals: [], relevance: [], services: [], approach: [], offer: [], nextAction: "", objections: [], risks: [], questions: [], ...over });
 
 export const claudeReply = (output: unknown, over: Record<string, unknown> = {}): StubReply => ({
   headers: { "request-id": "req_stub" },
@@ -19,8 +19,13 @@ export const claudeReply = (output: unknown, over: Record<string, unknown> = {})
   },
 });
 
-export function researchStub(sites: Record<string, Site>, claude: (call: ClaudeCall) => StubReply, firecrawl?: (request: StubRequest) => StubReply | undefined) {
+/** Tavily's answer when research searches public sources. By default it finds nothing. */
+export type SearchReply = (request: StubRequest) => StubReply;
+const nothingFound: SearchReply = () => ({ body: { results: [], request_id: "stub-search", usage: { credits: 1 } } });
+
+export function researchStub(sites: Record<string, Site>, claude: (call: ClaudeCall) => StubReply, firecrawl?: (request: StubRequest) => StubReply | undefined, search: SearchReply = nothingFound) {
   return (request: StubRequest): StubReply => {
+    if (request.path === "/search") return search(request);
     if (request.path.startsWith("/robots")) {
       const robots = sites[new URL(request.path, "http://stub").searchParams.get("host")!.replace(/^www\./, "")]?.robots ?? 404;
       return typeof robots === "number" ? { status: robots, raw: "" } : { raw: robots };

@@ -73,6 +73,8 @@ export const tavily: DiscoveryProvider = {
           language: request.language,
           // Documented maximum of 150. The full list is applied again to the results.
           exclude_domains: request.excludedDomains.slice(0, 150),
+          ...(request.includedDomains?.length ? { include_domains: request.includedDomains.slice(0, 300) } : {}),
+          ...(request.timeRange ? { time_range: request.timeRange } : {}),
           include_answer: false,
           include_raw_content: false,
           include_usage: true,
@@ -105,7 +107,7 @@ export const tavily: DiscoveryProvider = {
         return [{
           title: (item.data.title ?? "").slice(0, 300),
           url: item.data.url,
-          snippet: (item.data.content ?? "").slice(0, MAX_SNIPPET),
+          snippet: (item.data.content ?? "").slice(0, request.snippetLength ?? MAX_SNIPPET),
           score: item.data.score ?? null,
         }];
       }),

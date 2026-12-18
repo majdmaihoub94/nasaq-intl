@@ -8,6 +8,12 @@ export interface DiscoveryRequest {
   depth: SearchDepth;
   maxResults: number;
   excludedDomains: string[];
+  /** Only these sites, when given. */
+  includedDomains?: string[];
+  /** Only results published within this period. Pages without a date are left out. */
+  timeRange?: "month" | "year";
+  /** Longer excerpts for research. Discovery keeps the default. */
+  snippetLength?: number;
 }
 
 export interface DiscoveryItem {

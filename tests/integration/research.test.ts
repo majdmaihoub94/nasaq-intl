@@ -74,10 +74,11 @@ describe("company research", () => {
     expect(run).toMatchObject({ status: "completed", claims_kept: 5, claims_rejected: 1, stop_reason: null });
     expect(job).toMatchObject({ status: "succeeded", progress_done: 4 });
     expect(pages.map((p) => [p.kind, p.status])).toEqual([["home", "fetched"], ["portfolio", "fetched"]]);
-    expect(paths()).toEqual(["/robots", "/v2/map", "/v2/scrape", "/v2/scrape", "/v1/messages", "/v1/messages"]);
-    expect(cost).toBeCloseTo(3 * 0.005 + 2 * 0.06, 5);
+    expect(paths()).toEqual(["/robots", "/v2/map", "/v2/scrape", "/v2/scrape", "/search", "/search", "/v1/messages", "/v1/messages"]);
+    expect(cost).toBeCloseTo(3 * 0.005 + 2 * 0.008 + 2 * 0.06, 5);
     expect((await usage()).map((u) => [u.provider, u.operation, u.status, u.input_tokens])).toEqual([
-      ["firecrawl", "map", "settled", null], ["firecrawl", "scrape", "settled", null], ["firecrawl", "scrape", "settled", null], ["anthropic", "extract", "settled", 10_000], ["anthropic", "advise", "settled", 10_000]]);
+      ["firecrawl", "map", "settled", null], ["firecrawl", "scrape", "settled", null], ["firecrawl", "scrape", "settled", null], ["tavily", "search", "settled", null], ["tavily", "search", "settled", null],
+      ["anthropic", "extract", "settled", 10_000], ["anthropic", "advise", "settled", 10_000]]);
 
     const data = (await getCompany(org.admin, id))!;
     expect(data.company).toMatchObject({ name: "Acorn Studio", name_established: true, phone: "+97141234567" });
@@ -91,6 +92,52 @@ describe("company research", () => {
     // The page text is not kept once it has been read.
     expect(await withSystem((tx) => tx.selectFrom("company_research_pages").select("id").where("run_id", "=", run.id).where("content", "is not", null).execute())).toEqual([]);
     expect((await listResearch(org.sales, researchFilters.parse({ show: "finished" }))).rows[0]).toMatchObject({ company_id: id, pages_read: 2 });
+  });
+
+  it("reads recent news and social media beyond the website, with LinkedIn as a link only", async () => {
+    const NEWS = "Acorn Studio has been appointed to design Jumeirah Bay Villa, construction starting November 2026.";
+    const POST = "Acorn Studio: new majlis handed over this week in Al Barari.";
+    const search = (request: StubRequest): StubReply => (request.body.include_domains ? searchPage([
+      { title: "Acorn Studio (@acornstudio)", url: "https://www.instagram.com/acornstudio/", content: POST },
+      { title: "Acorn Studio | LinkedIn", url: "https://ae.linkedin.com/company/acorn-studio", content: "Acorn Studio is hiring a smart home engineer" },
+    ]) : searchPage([
+      { title: "Acorn Studio wins Jumeirah commission", url: "https://gulfnews.com/acorn", content: NEWS },
+      { title: "Oak Studio expands", url: "https://news.ae/oak", content: "A different company entirely." },
+    ]));
+    let read: ClaudeCall["data"]["pages"] = [];
+    let advised: ClaudeCall["data"]["evidence"] = [];
+    stub.respondWith(researchStub({ "acorn.ae": site() }, (call) => {
+      if (call.kind === "advise") {
+        advised = call.data.evidence;
+        return claudeReply(advice());
+      }
+      read = call.data.pages;
+      const at = (host: string) => read!.find((p) => p.url.includes(host))!.page;
+      return claudeReply({ claims: [
+        ...findings().claims,
+        claim({ field: "project", value: "Jumeirah Bay Villa", quote: "appointed to design Jumeirah Bay Villa, construction starting November 2026", page: at("gulfnews"), factor: "active_project", strength: "strong", projectStage: "construction", statedDate: "2026-11" }),
+        claim({ field: "news", value: "تسليم مجلس في البراري", quote: "new majlis handed over this week in Al Barari", page: at("instagram"), factor: "recent_activity", strength: "strong" }),
+      ] });
+    }, undefined, search));
+    const id = await make();
+    const { run, pages } = await research(id);
+    expect(run).toMatchObject({ status: "completed", searched_at: expect.any(Date) as Date });
+    expect(pages.map((p) => [p.kind, p.status])).toEqual([["home", "fetched"], ["portfolio", "fetched"], ["web_mention", "fetched"], ["social", "fetched"], ["social", "failed"]]);
+    expect(pages.at(-1)).toMatchObject({ url: "https://ae.linkedin.com/company/acorn-studio", error_message: "LinkedIn is linked, never read." });
+    expect(await withSystem((tx) => tx.selectFrom("company_research_pages").select(["title", "content"]).where("run_id", "=", run.id).where("kind", "=", "social").where("status", "=", "failed").execute())).toEqual([{ title: null, content: null }]);
+    // The search asks for the last year beyond the company's site, then for its social media.
+    const searches = stub.requests.filter((r) => r.path === "/search").map((r) => r.body);
+    expect(searches[0]).toMatchObject({ query: '"Acorn Studio"', time_range: "year", exclude_domains: expect.arrayContaining(["acorn.ae", "linkedin.com"]) as string[] });
+    expect(searches[1]).toMatchObject({ include_domains: expect.arrayContaining(["instagram.com", "linkedin.com"]) as string[] });
+    // LinkedIn text and results about other companies never reach the model.
+    expect(read!.map((p) => p.url)).toEqual(["https://acorn.ae/", "https://acorn.ae/projects", "https://gulfnews.com/acorn", "https://www.instagram.com/acornstudio/"]);
+
+    const data = (await getCompany(org.admin, id))!;
+    const outside = data.evidence.filter((e) => e.origin === "public_web");
+    expect(outside.map((e) => [e.value, e.confidence, e.stated_on && new Date(e.stated_on).toISOString().slice(0, 10)])).toEqual(expect.arrayContaining([["Jumeirah Bay Villa", "medium", "2026-11-01"], ["تسليم مجلس في البراري", "medium", null]]));
+    expect(outside.every((e) => e.source_id && e.source_url && e.supporting_text)).toBe(true);
+    expect(data.sources.map((s) => s.origin)).toEqual(expect.arrayContaining(["website", "public_web"]));
+    expect(advised!.find((e) => e.value === "Jumeirah Bay Villa")).toMatchObject({ source: "public_web", site: "gulfnews.com" });
   });
 
   it("is not changed by instructions written on a page", async () => {

@@ -53,7 +53,7 @@ const research = await startTavilyStub(researchStub({ "junipersharjahstudio.ae":
     relevance: [{ text: "Villa interiors are usually where lighting and audio-visual control are chosen.", evidence: [cite("Luxury villa")] }, { text: "The largest studio in the UAE.", evidence: [] }],
     services: [{ service: "smart_home", reason: "The villas are at interior design, before finishes are fixed.", evidence: [cite("Al Zahia")] }],
     approach: [{ text: "Start with Lina Example, the Managing Director.", evidence: [cite("Lina")] }], offer: [{ text: "Offer a specification review for the Al Zahia villas.", evidence: [cite("Al Zahia")] }],
-    nextAction: "Call the studio and ask who specifies lighting control.", questions: ["Has an automation contractor been appointed?"], objections: ["They may already have a preferred supplier."], risks: ["The site does not name the developer."],
+    nextAction: "Call the studio and ask who specifies lighting control.", questions: ["Has an automation contractor been appointed?"], objections: [{ objection: "They may already have a preferred supplier.", response: "Offer to work alongside it on the specification." }], risks: ["The site does not name the developer."],
   }));
 }));
 Object.assign(process.env, { DATABASE_URL: postgres.url, DATABASE_SSL: "disable", REDIS_URL: redis.url });
