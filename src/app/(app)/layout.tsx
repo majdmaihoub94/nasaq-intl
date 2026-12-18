@@ -1,4 +1,4 @@
-import { LogOut } from "lucide-react";
+import { KeyRound, LogOut } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { signOut } from "@/app/actions/auth";
@@ -32,6 +32,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </div>
             <span aria-hidden className="grid size-9 place-items-center rounded-full bg-linear-to-br from-brand-teal to-brand-navy text-xs font-semibold text-white ring-2 ring-white">{initials(who)}</span>
             <LanguageSwitch />
+            <Link href="/set-password" aria-label={t("Change password")} title={t("Change password")} className="grid size-9 place-items-center rounded-full border border-white bg-white/70 text-muted-foreground shadow-xs transition hover:bg-white hover:text-foreground">
+              <KeyRound className="size-4" aria-hidden />
+            </Link>
             <form action={signOut}>
               <button aria-label={t("Sign out")} title={t("Sign out")} className="grid size-9 place-items-center rounded-full border border-white bg-white/70 text-muted-foreground shadow-xs transition hover:bg-white hover:text-foreground">
                 <LogOut className="size-4 rtl:rotate-180" aria-hidden />

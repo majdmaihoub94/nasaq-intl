@@ -6,8 +6,8 @@ Each phase ends with a working, tested product. A phase is complete when every c
 
 | # | Deliverable | Acceptance criteria |
 |---|---|---|
-| 1 | Authentication | Unauthenticated requests go to sign-in. Invited users set a password. Users without a membership see a clear refusal |
-| 2 | Organisation and roles | Admin, manager and salesperson permissions are enforced in services and by RLS. Admins invite, change roles and deactivate. The last admin cannot be removed |
+| 1 | Authentication | Unauthenticated requests go to sign-in. Members sign in with the email and password an admin gave them. Users without a membership see a clear refusal |
+| 2 | Organisation and roles | Admin, manager and salesperson permissions are enforced in services and by RLS. Admins add members with a password, change roles, reset passwords and deactivate. The last admin cannot be removed |
 | 3 | Migrations | All requested tables exist with keys, indexes and RLS. Migrations apply to an empty database and a second run changes nothing |
 | 4 | Segments | 20 starting segments with English and Arabic keywords, all editable |
 | 5 | Campaigns | Create, edit, estimate, run, cancel, pause and schedule. Spending limits hold |

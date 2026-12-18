@@ -58,6 +58,14 @@ The app sends nothing. A salesperson approves a draft, sends it from their own e
 - Messages from the server and worker, such as errors and activity, are translated when shown, by matching them against the catalogue sentence by sentence. One not in the catalogue is shown in English.
 - Data from providers, websites and people is shown as written, isolated so it reads correctly inside Arabic text. Product names stay in Latin script and digits stay Western, as UAE business writing usually does.
 
+## Members and sign-in
+
+- Sign-in is email and password. Supabase issues the session token, kept in a secure cookie and checked on every request.
+- An admin adds a member with a name, email, password and role. The account is created confirmed and active at once; no email is sent. The admin gives the person their password.
+- An admin can set a new password for a member who forgot theirs, unless that person also works in another organisation. Members change their own password with the key button in the header.
+- "Forgot password" emails still work where Supabase has SMTP set up.
+- Anyone left from an old invitation stays "Invited" until an admin sets their password, which makes them active.
+
 ## Research in Arabic and public sources
 
 - Advice is written in Arabic, as a senior salesperson's briefing: why now, recent signals, the way in, the offer, objections with replies, risks and questions. Filler and marketing phrases are banned in the prompt, and every statement still needs cited evidence.
@@ -72,7 +80,7 @@ The app sends nothing. A salesperson approves a draft, sends it from their own e
 - Live Apollo and Hunter requests. Both adapters follow the official documentation and are tested only against local stand-ins. Check that the Apollo key may use people search and enrichment.
 - How useful Claude's drafts are with real evidence.
 
-- A live Supabase project: real tokens, invitation emails and the session pooler. Tests use a local stand-in that signs real ES256 tokens.
+- A live Supabase project: real tokens, adding members through its admin API, and the session pooler. Tests use a local stand-in that signs real ES256 tokens.
 - A live Tavily search: result quality, and how well the relevance rules fit real UAE results.
 - Live Firecrawl and Claude requests. Both adapters follow the official documentation and are tested only against local stand-ins, so the quality and cost of real research are unknown.
 - The default research budgets. Adjust them after the first ten or so real companies.

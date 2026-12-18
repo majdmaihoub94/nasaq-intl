@@ -1,10 +1,10 @@
 import { Notice, PageHeader, Status, Table, TableWrap, Td, Th } from "@/components/app/page";
 import { ROLE_LABELS } from "@/domain/labels";
-import { invitationProblem } from "@/server/auth/admin";
+import { accountsProblem } from "@/server/auth/admin";
 import { can } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
 import { listMembers } from "@/server/services/admin";
-import { InviteForm, MemberActions } from "./member-forms";
+import { AddMemberForm, MemberActions } from "./member-forms";
 import { getT, pageTitle } from "@/app/locale";
 
 export const generateMetadata = pageTitle("Members");
@@ -14,11 +14,11 @@ export default async function MembersPage() {
   const t = await getT();
   const members = await listMembers(actor);
   const manage = can(actor, "members.manage");
-  const problem = manage ? invitationProblem() : null;
+  const problem = manage ? accountsProblem() : null;
   return (
     <>
       <PageHeader title={t("Members")} />
-      {problem ? <Notice title={t("Invitations are unavailable")}>{t.message(problem)}</Notice> : manage ? <InviteForm /> : null}
+      {problem ? <Notice title={t("Members cannot be added")}>{t.message(problem)}</Notice> : manage ? <AddMemberForm /> : null}
       <TableWrap label={t("Members")}><Table>
         <thead><tr><Th>{t("Name")}</Th><Th>{t("Role")}</Th><Th>{t("Status")}</Th><Th className="text-end">{t("Companies")}</Th><Th>{t("Joined")}</Th>{manage ? <Th><span className="sr-only">{t("Actions")}</span></Th> : null}</tr></thead>
         <tbody>{members.map((m) => (
@@ -28,7 +28,7 @@ export default async function MembersPage() {
             <Td><Status value={m.status} label={t.in("member", { active: "Active", invited: "Invited", deactivated: "Deactivated" }[m.status])} /></Td>
             <Td className="text-end tabular-nums">{t.number(m.companies ?? 0)}</Td>
             <Td className="whitespace-nowrap">{m.joined_at ? t.date(m.joined_at) : <span className="text-muted-foreground">{t("Not yet")}</span>}</Td>
-            {manage ? <Td><MemberActions id={m.id} role={m.role} status={m.status} name={m.full_name ?? m.email} companies={m.companies ?? 0} /></Td> : null}
+            {manage ? <Td><MemberActions id={m.id} role={m.role} status={m.status} name={m.full_name ?? m.email} companies={m.companies ?? 0} self={m.user_id === actor.userId} /></Td> : null}
           </tr>
         ))}</tbody>
       </Table></TableWrap>

@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { sql } from "kysely";
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 import { withSystem } from "@/server/db/client";
-import { LOCAL_PASSWORD, SECRET_KEY, startAuthStub } from "../support/auth-stub";
+import { SECRET_KEY, startAuthStub } from "../support/auth-stub";
 import { closeServices, useServices } from "./helpers";
 
 const port = 54399;
@@ -24,22 +24,23 @@ afterAll(async () => {
 });
 
 const run = (...args: string[]) => promisify(execFile)("npx", ["tsx", "scripts/bootstrap-admin.ts", ...args], {
-  env: { ...process.env, DATABASE_URL: inject("databaseUrl"), SUPABASE_URL: auth.url, SUPABASE_PUBLISHABLE_KEY: "x", SUPABASE_SECRET_KEY: SECRET_KEY, APP_URL: "https://app.example.test" },
+  env: { ...process.env, DATABASE_URL: inject("databaseUrl"), SUPABASE_URL: auth.url, SUPABASE_PUBLISHABLE_KEY: "x", SUPABASE_SECRET_KEY: SECRET_KEY },
 });
-const post = async (path: string, body: object, method = "POST", token = "") => (await fetch(`${auth.url}/auth/v1/${path}`, { method, body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } })).json() as Promise<{ access_token?: string }>;
-const linkIn = (out: string) => new URL(/https:\S+/.exec(out)![0]);
+const signIn = async (password: string) => (await fetch(`${auth.url}/auth/v1/token?grant_type=password`, { method: "POST", body: JSON.stringify({ email, password }) })).json() as Promise<{ access_token?: string }>;
+const passwordIn = (out: string) => out.trim().split("\n").at(-1)!.trim();
 
-test("the first admin can be set up without email, and a lost link replaced", async () => {
-  const first = linkIn((await run("--org", org, "--email", email, "--link")).stdout);
-  expect(first.origin + first.pathname).toBe("https://app.example.test/auth/confirm");
-  expect(first.searchParams.get("type")).toBe("invite");
-  const session = await post("verify", { token_hash: first.searchParams.get("token_hash"), type: "invite" });
-  await post("user", { password: LOCAL_PASSWORD }, "PUT", session.access_token);
+test("the first admin gets a password at once, and a lost one is replaced", async () => {
+  const first = passwordIn((await run("--org", org, "--email", email, "--name", "First Admin")).stdout);
+  expect(first.length).toBeGreaterThanOrEqual(12);
+  expect((await signIn(first)).access_token).toBeTruthy();
+  const members = await withSystem((tx) => tx.selectFrom("organisation_members as m").innerJoin("organisations as o", "o.id", "m.organisation_id").innerJoin("profiles as p", "p.id", "m.user_id")
+    .select(["m.role", "m.status", "p.full_name"]).where("o.name", "=", org).execute());
+  expect(members).toEqual([{ role: "admin", status: "active", full_name: "First Admin" }]);
 
-  const second = linkIn((await run("--org", org, "--email", email, "--link")).stdout);
-  expect(second.searchParams.get("type")).toBe("recovery");
-  const members = await withSystem((tx) => tx.selectFrom("organisation_members as m").innerJoin("organisations as o", "o.id", "m.organisation_id").select("m.role").where("o.name", "=", org).execute());
-  expect(members).toEqual([{ role: "admin" }]);
+  const second = passwordIn((await run("--org", org, "--email", email)).stdout);
+  expect(second).not.toBe(first);
+  expect((await signIn(first)).access_token).toBeFalsy();
+  expect((await signIn(second)).access_token).toBeTruthy();
 
-  await expect(run("--org", org, "--email", "stranger@example.test", "--link")).rejects.toThrow(/already exists/);
+  await expect(run("--org", org, "--email", "stranger@example.test")).rejects.toThrow(/already exists/);
 }, 60_000);

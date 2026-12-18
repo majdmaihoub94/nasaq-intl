@@ -3,8 +3,8 @@ import { LOCAL_PASSWORD } from "../support/auth-stub";
 
 const signIn = async (page: Page, name: string, password = LOCAL_PASSWORD) => {
   await page.goto("/login");
-  await page.getByLabel("Email").fill(`${name}@local.test`);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Email", { exact: true }).fill(`${name}@local.test`);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 };
 /** Signs each person in once and reuses the session. The app limits sign-ins for one address to 8 a minute. */
@@ -43,11 +43,11 @@ test.describe.configure({ mode: "serial" });
 test("signed-out visitors reach only the sign-in pages", async ({ page, request }) => {
   await page.goto("/companies?q=x");
   await expect(page).toHaveURL(/\/login\?next=%2Fcompanies%3Fq%3Dx/);
-  await page.getByLabel("Email").fill("admin@local.test");
-  await page.getByLabel("Password").fill("wrong password");
+  await page.getByLabel("Email", { exact: true }).fill("admin@local.test");
+  await page.getByLabel("Password", { exact: true }).fill("wrong password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("The email or password is not correct.")).toBeVisible();
-  await page.getByLabel("Password").fill(LOCAL_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(LOCAL_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/companies\?q=x/);
   const health = await request.get("/api/health");
@@ -334,32 +334,44 @@ test("settings follow the role", async ({ page }) => {
   await expect(page.getByText("2 of", { exact: false }).first()).toBeVisible();
 });
 
-test("an invited person sets a password and starts work", async ({ page, browser, request }) => {
+test("an admin adds a member who signs in at once, and resets their password", async ({ page, browser }) => {
   await open(page, "admin", "/settings/members");
-  await page.getByLabel("Email").fill("new@local.test");
-  await page.getByRole("button", { name: "Send invitation" }).click();
-  await expect(page.getByRole("row", { name: /new@local.test/ })).toContainText("Invited");
-  await expect(page.getByRole("row", { name: /new@local.test/ })).toBeVisible();
-  const mail = (await (await request.get("http://127.0.0.1:54399/test/mail")).json()) as { to: string; path: string }[];
-  const invited = await (await browser.newContext()).newPage();
-  await invited.goto(mail.find((m) => m.to === "new@local.test")!.path);
-  await invited.getByRole("button", { name: "Continue" }).click();
-  await invited.getByLabel("Your name").fill("New Person");
-  await invited.getByLabel("New password").fill("short");
-  await invited.getByRole("button", { name: "Save and continue" }).click();
-  await expect(invited.getByText("Use at least 12 characters")).toBeVisible();
-  await invited.getByLabel("New password").fill(`${LOCAL_PASSWORD}-2`);
-  await invited.getByRole("button", { name: "Save and continue" }).click();
-  await expect(invited).toHaveURL(/\/today/);
+  await page.getByLabel("Name", { exact: true }).fill("New Person");
+  await page.getByLabel("Email", { exact: true }).fill("new@local.test");
+  await page.getByLabel("Password", { exact: true }).fill("short");
+  await page.getByRole("button", { name: "Add member" }).click();
+  await expect(page.getByText("Use at least 12 characters")).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill(`${LOCAL_PASSWORD}-2`);
+  await page.getByRole("button", { name: "Add member" }).click();
+  await expect(page.getByText("Member added. They can sign in now.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /New Person/ })).toContainText("Active");
+
+  const member = await (await browser.newContext()).newPage();
+  const signIn = async (password: string) => {
+    await member.goto("/login");
+    await member.getByLabel("Email", { exact: true }).fill("new@local.test");
+    await member.getByLabel("Password", { exact: true }).fill(password);
+    await member.getByRole("button", { name: "Sign in" }).click();
+  };
+  await signIn(`${LOCAL_PASSWORD}-2`);
+  await expect(member).toHaveURL(/\/today/);
+
+  // A forgotten password is replaced by an admin, without email.
+  await page.getByRole("row", { name: /New Person/ }).getByRole("button", { name: "Set password" }).click();
+  await page.getByRole("dialog").getByLabel("New password").fill(`${LOCAL_PASSWORD}-3`);
+  await page.getByRole("dialog").getByRole("button", { name: "Set password" }).click();
+  await expect(page.getByText("Password set")).toBeVisible();
+  await member.context().clearCookies();
+  await signIn(`${LOCAL_PASSWORD}-3`);
+  await expect(member).toHaveURL(/\/today/);
 
   // Removing access takes effect on the next request.
-  await page.reload();
   await page.getByRole("row", { name: /New Person/ }).getByRole("button", { name: "Deactivate" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Deactivate" }).click();
   await expect(page.getByText("Member deactivated")).toBeVisible();
-  await invited.goto("/companies");
-  await expect(invited).toHaveURL(/\/no-access/);
-  await invited.context().close();
+  await member.goto("/companies");
+  await expect(member).toHaveURL(/\/no-access/);
+  await member.context().close();
 });
 
 test("an admin edits a segment, limits and the organisation, and sees it in the audit log", async ({ page }) => {

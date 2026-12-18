@@ -3,17 +3,25 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { limit } from "@/server/auth/rate-limit";
-import { changeMember, inviteInput, inviteMember, memberChange, providerInput, resumeProvider, saveProvider } from "@/server/services/admin";
+import { addMember, changeMember, memberChange, memberInput, passwordInput, setMemberPassword, providerInput, resumeProvider, saveProvider } from "@/server/services/admin";
 import { organisationInput, saveOrganisation } from "@/server/services/campaigns";
 import { saveSegment, segmentInput } from "@/server/services/segments";
 import { asActor, id, lines, text } from "./run";
 
 const provider = z.enum(["tavily", "firecrawl", "anthropic"]);
 
-export async function inviteMemberAction(form: FormData) {
+export async function addMemberAction(form: FormData) {
   return asActor(async (actor) => {
-    await limit("invite", actor.userId, 10);
-    await inviteMember(actor, inviteInput.parse({ email: text(form, "email").trim(), role: text(form, "role") }));
+    await limit("members", actor.userId, 20);
+    await addMember(actor, memberInput.parse({ fullName: text(form, "fullName"), email: text(form, "email").trim(), password: text(form, "password"), role: text(form, "role") }));
+    refresh();
+  });
+}
+
+export async function setMemberPasswordAction(memberId: string, form: FormData) {
+  return asActor(async (actor) => {
+    await limit("members", actor.userId, 20);
+    await setMemberPassword(actor, id(memberId), passwordInput.parse({ password: text(form, "password") }));
     refresh();
   });
 }

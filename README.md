@@ -29,7 +29,7 @@ Needs Node.js 22.19 or newer. Docker is not needed.
    npm run dev:worker
    ```
 
-To search, put a real `TAVILY_API_KEY` in `.env.local` and restart both. To research companies, add `FIRECRAWL_API_KEY` and `ANTHROPIC_API_KEY`. To find and check contacts, add `APOLLO_API_KEY` and `HUNTER_API_KEY`. There are no fake results in development. Invitation and reset links are printed by `dev:stack` instead of being emailed. To start again from nothing, stop it and delete `.local/dev-postgres` and `.local/dev-auth.json`.
+To search, put a real `TAVILY_API_KEY` in `.env.local` and restart both. To research companies, add `FIRECRAWL_API_KEY` and `ANTHROPIC_API_KEY`. To find and check contacts, add `APOLLO_API_KEY` and `HUNTER_API_KEY`. There are no fake results in development. Password reset links are printed by `dev:stack` instead of being emailed. To start again from nothing, stop it and delete `.local/dev-postgres` and `.local/dev-auth.json`.
 
 ## Tests
 
@@ -53,14 +53,11 @@ SQL files in `supabase/migrations` run in order, once each, inside a transaction
 ## Set up Supabase
 
 1. Create a project. Choose the region with your data residency needs in mind (see [docs/COMPLIANCE.md](docs/COMPLIANCE.md)).
-2. **Authentication > Sign In / Providers:** turn off "Allow new users to sign up". People join by invitation.
+2. **Authentication > Sign In / Providers:** turn off "Allow new users to sign up". An admin adds each person with an email and password under Settings, Members, and they can sign in at once.
 3. **Authentication > URL Configuration:** set the Site URL to your `APP_URL`, and add `APP_URL/auth/confirm` to the redirect URLs.
-4. **SMTP:** add your own mail server under **Authentication > Emails > SMTP Settings**. The free plan locks the templates below until you do. Without it you can still set up the first admin with `--link` (see Deploy), but team invitations and password reset emails do not work.
-5. **Authentication > Emails > Templates:** change the link in two templates. The app does not work with the default links.
-   - Invite user: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
-   - Reset password: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
-6. **Database:** copy the **session pooler** connection string (port 5432) and download the SSL certificate.
-7. **API keys:** copy the publishable key and a secret key.
+4. **Optional, for "Forgot password" emails:** add your own mail server under **Authentication > Emails > SMTP Settings**, then change the Reset password template's link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`. Without it, an admin sets a new password under Settings, Members instead. Adding people never sends email.
+5. **Database:** copy the **session pooler** connection string (port 5432) and download the SSL certificate.
+6. **API keys:** copy the publishable key and a secret key.
 
 The app's tables are closed to Supabase's Data API: both browser roles have no privileges on them.
 
@@ -93,11 +90,11 @@ The app's tables are closed to Supabase's Data API: both browser roles have no p
    `railway.ts` uses `DATABASE_SSL=no-verify`: the connection is encrypted, but the server's identity is not checked. Its comment says how to switch to `verify` with Supabase's certificate.
 
    The web service needs the API keys only to know which features are configured. Without any of them the app works, and the affected feature says what is missing. After adding Apollo or Hunter, set their price per credit under Settings, Providers and budgets: it starts at 0.
-4. Create the organisation and invite the first admin. Run this once.
+4. Create the organisation and its first admin. Run this once.
    ```bash
-   railway run --service web npm run admin:bootstrap -- --org "Nasaq Solutions" --email you@example.com --link
+   railway run --service web npm run admin:bootstrap -- --org "Nasaq Solutions" --email you@example.com --name "Your Name"
    ```
-   It prints a private one-time link for setting the password. Without `--link` it sends an email instead. If the link expires, run it again for a new one.
+   It prints a generated password once. Sign in with it and change it with the key button in the header. If it is lost, run the same command again for a new one.
 5. Check that Redis reports `noeviction` for `CONFIG GET maxmemory-policy`. BullMQ can lose deliveries otherwise.
 6. In the app, open **Settings > Providers and budgets** and match the limits to your Tavily, Firecrawl and Anthropic plans before the first run.
 
